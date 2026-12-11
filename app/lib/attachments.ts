@@ -5,14 +5,14 @@ import { attachmentChunks, attachments } from "./schema"
 export const ATTACHMENT_LIMITS = {
   // 单封发件最多附带文件数量
   MAX_SEND_COUNT: 5,
-  // 单封发件原始文件总大小上限（15 MB，Base64 后约 20 MB，稳低于 Resend 40 MB 上限且保护 Worker 128 MB 内存）
-  MAX_SEND_TOTAL_BYTES: 15 * 1024 * 1024,
+  // 单封发件原始文件总大小上限（4 MB，适配 Cloudflare Workers 免费版 10ms CPU 预算与 D1 默认总上限）
+  MAX_SEND_TOTAL_BYTES: 4 * 1024 * 1024,
   // 默认存入 D1 的单个小附件原始大小上限（2 MB）
   DEFAULT_MAX_STORED_FILE_BYTES: 2 * 1024 * 1024,
   // 默认单封邮件在 D1 存档的小附件原始总大小上限（4 MB）
   DEFAULT_MAX_STORED_TOTAL_BYTES: 4 * 1024 * 1024,
-  // 可配置存档上限的安全天花板（不超过单封发件总额 15 MB）
-  MAX_CONFIGURABLE_STORED_BYTES: 15 * 1024 * 1024,
+  // 可配置存档上限的安全天花板（不超过单封发件总额 4 MB）
+  MAX_CONFIGURABLE_STORED_BYTES: 4 * 1024 * 1024,
   // 每片 Base64 字符数（1,048,576 字符 = 768 KiB 原始字节，严格低于 D1 单行 2,000,000 bytes 限制且保证 4 的倍数对齐）
   CHUNK_BASE64_LENGTH: 1024 * 1024,
   // 默认附件保留时长：24 小时
@@ -136,9 +136,12 @@ export function computeAttachmentExpiresAt(
 }
 
 /**
- * 将二进制字节数组分块编码为 Base64 字符串，避免大数组展开导致栈溢出
+ * 将二进制字节数组编码为 Base64 字符串（Edge/Node 下优先用原生 Buffer，降低 10ms CPU 超限风险）
  */
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64")
+  }
   const chunkSize = 8192
   let binary = ""
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -152,6 +155,10 @@ export function bytesToBase64(bytes: Uint8Array): string {
  * 将 Base64 字符串解码为二进制字节数组
  */
 export function base64ToBytes(base64: string): Uint8Array {
+  if (typeof Buffer !== "undefined") {
+    const buf = Buffer.from(base64, "base64")
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  }
   const binary = atob(base64)
   const len = binary.length
   const bytes = new Uint8Array(len)
@@ -242,12 +249,21 @@ export async function saveMessageAttachments(params: {
 
     if (canStore && savedAttachment && item.base64Content) {
       const chunks = splitBase64IntoChunks(item.base64Content)
-      for (let idx = 0; idx < chunks.length; idx++) {
+      if (chunks.length === 1) {
         await db.insert(attachmentChunks).values({
           attachmentId: savedAttachment.id,
-          chunkIndex: idx,
-          content: chunks[idx],
+          chunkIndex: 0,
+          content: chunks[0],
         })
+      } else if (chunks.length > 1) {
+        const queries = chunks.map((content, idx) =>
+          db.insert(attachmentChunks).values({
+            attachmentId: savedAttachment.id,
+            chunkIndex: idx,
+            content,
+          })
+        )
+        await db.batch(queries as [typeof queries[0], ...typeof queries])
       }
     }
   }

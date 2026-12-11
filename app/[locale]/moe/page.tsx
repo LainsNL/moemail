@@ -3,8 +3,7 @@ import { ThreeColumnLayout } from "@/components/emails/three-column-layout"
 import { NoPermissionDialog } from "@/components/no-permission-dialog"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { checkPermission } from "@/lib/auth"
-import { PERMISSIONS } from "@/lib/permissions"
+import { hasPermission, PERMISSIONS, type Role } from "@/lib/permissions"
 import type { Locale } from "@/i18n/config"
 
 export const runtime = "edge"
@@ -22,7 +21,9 @@ export default async function MoePage({
     redirect(`/${locale}`)
   }
 
-  const hasPermission = await checkPermission(PERMISSIONS.MANAGE_EMAIL)
+  // 复用当前会话中的角色判定权限，避免页面渲染再次重复鉴权和查库
+  const userRoles = session.user.roles?.map((role) => role.name as Role) ?? []
+  const hasEmailPermission = hasPermission(userRoles, PERMISSIONS.MANAGE_EMAIL)
 
   return (
     <div className="bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 h-screen">
@@ -30,7 +31,7 @@ export default async function MoePage({
         <Header />
         <main className="h-full">
           <ThreeColumnLayout />
-          {!hasPermission && <NoPermissionDialog />}
+          {!hasEmailPermission && <NoPermissionDialog />}
         </main>
       </div>
     </div>

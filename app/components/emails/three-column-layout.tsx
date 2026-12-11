@@ -31,7 +31,7 @@ export function ThreeColumnLayout() {
   const { copyToClipboard } = useCopy()
   const { canSend: canSendEmails } = useSendPermission()
 
-  const columnClass = "border-2 border-primary/20 bg-background rounded-lg overflow-hidden flex flex-col"
+  const columnClass = "border-2 border-primary/20 bg-background rounded-lg overflow-hidden flex flex-col min-h-0"
   const headerClass = "p-2 border-b-2 border-primary/20 flex items-center justify-between shrink-0"
   const titleClass = "text-sm font-bold px-2 w-full overflow-hidden"
 
@@ -70,7 +70,7 @@ export function ThreeColumnLayout() {
           <div className={headerClass}>
             <h2 className={titleClass}>{t("myEmails")}</h2>
           </div>
-          <div className="flex-1 overflow-auto">
+          <div className="flex-1 min-h-0 overflow-hidden">
             <EmailList
               onEmailSelect={(email) => {
                 setSelectedEmail(email)
@@ -106,7 +106,7 @@ export function ThreeColumnLayout() {
             </h2>
           </div>
           {selectedEmail && (
-            <div className="flex-1 overflow-auto">
+            <div className="flex-1 min-h-0 overflow-hidden">
               <MessageListContainer
                 email={selectedEmail}
                 onMessageSelect={handleMessageSelect}
@@ -124,7 +124,7 @@ export function ThreeColumnLayout() {
             </h2>
           </div>
           {selectedEmail && selectedMessageId && (
-            <div className="flex-1 overflow-auto">
+            <div className="flex-1 min-h-0 overflow-auto overscroll-y-contain">
               <MessageView
                 emailId={selectedEmail.id}
                 messageId={selectedMessageId}
@@ -146,7 +146,7 @@ export function ThreeColumnLayout() {
               <div className={headerClass}>
                 <h2 className={titleClass}>{t("myEmails")}</h2>
               </div>
-              <div className="flex-1 overflow-auto">
+              <div className="flex-1 min-h-0 overflow-hidden">
                 <EmailList
                   onEmailSelect={(email) => {
                     setSelectedEmail(email)
@@ -184,7 +184,7 @@ export function ThreeColumnLayout() {
                   )}
                 </div>
               </div>
-              <div className="flex-1 overflow-auto">
+              <div className="flex-1 min-h-0 overflow-hidden">
                 <MessageListContainer
                   email={selectedEmail}
                   onMessageSelect={handleMessageSelect}
@@ -206,7 +206,7 @@ export function ThreeColumnLayout() {
                 </button>
                 <span className="text-sm font-medium">{t("messageContent")}</span>
               </div>
-              <div className="flex-1 overflow-auto">
+              <div className="flex-1 min-h-0 overflow-auto overscroll-y-contain">
                 <MessageView
                   emailId={selectedEmail.id}
                   messageId={selectedMessageId}

@@ -1,4 +1,4 @@
-import { PERMISSIONS, Role, ROLES } from "@/lib/permissions"
+import { hasPermission, PERMISSIONS, Role, ROLES } from "@/lib/permissions"
 import { getRequestContext } from "@cloudflare/next-on-pages"
 import { EMAIL_CONFIG } from "@/config"
 import { checkPermission, getUserRole } from "@/lib/auth"
@@ -15,11 +15,11 @@ export const runtime = "edge"
 
 export async function GET() {
   const env = getRequestContext().env
-  const [userId, canManageConfig] = await Promise.all([
-    getUserId(),
-    checkPermission(PERMISSIONS.MANAGE_CONFIG),
-  ])
+  const userId = await getUserId()
   const userRole = userId ? await getUserRole(userId) : null
+  const canManageConfig = userRole
+    ? hasPermission([userRole], PERMISSIONS.MANAGE_CONFIG)
+    : false
 
   const [
     defaultRole,

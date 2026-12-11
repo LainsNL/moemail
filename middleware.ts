@@ -1,9 +1,7 @@
 import { auth } from "@/lib/auth"
 import { NextResponse } from "next/server"
 import { i18n, type Locale } from "@/i18n/config"
-import { PERMISSIONS } from "@/lib/permissions"
-import { checkPermission } from "@/lib/auth"
-import { Permission } from "@/lib/permissions"
+import { PERMISSIONS, Permission, hasPermission, type Role } from "@/lib/permissions"
 import { handleApiKeyAuth } from "@/lib/apiKey"
 
 const API_PERMISSIONS: Record<string, Permission> = {
@@ -44,9 +42,12 @@ export async function middleware(request: Request) {
       return NextResponse.next()
     }
 
+    const userRoles = (session.user.roles?.map((role) => role.name as Role) ?? [])
+
     for (const [route, permission] of Object.entries(API_PERMISSIONS)) {
       if (pathname.startsWith(route)) {
-        const hasAccess = await checkPermission(permission)
+        // 直接复用 session 已加载的角色，避免重复解密 JWT 与查询 D1
+        const hasAccess = hasPermission(userRoles, permission)
 
         if (!hasAccess) {
           return NextResponse.json(

@@ -44,7 +44,7 @@ export function MessageListContainer({ email, onMessageSelect, selectedMessageId
             </SlidingTabsList>
           </div>
           
-          <TabsContent value="received" className="flex-1 overflow-hidden m-0">
+          <TabsContent value="received" className="flex-1 min-h-0 overflow-hidden m-0">
             <MessageList
               email={email}
               messageType="received"
@@ -53,7 +53,7 @@ export function MessageListContainer({ email, onMessageSelect, selectedMessageId
             />
           </TabsContent>
           
-          <TabsContent value="sent" className="flex-1 overflow-hidden m-0">
+          <TabsContent value="sent" className="flex-1 min-h-0 overflow-hidden m-0">
             <MessageList
               email={email}
               messageType="sent"
@@ -64,7 +64,7 @@ export function MessageListContainer({ email, onMessageSelect, selectedMessageId
           </TabsContent>
         </Tabs>
       ) : (
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 min-h-0 h-full overflow-hidden">
           <MessageList
             email={email}
             messageType="received"

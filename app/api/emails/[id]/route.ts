@@ -57,6 +57,7 @@ export async function GET(
   const cursorStr = searchParams.get('cursor')
   const messageType = searchParams.get('type')
   const query = searchParams.get('q')?.trim() || ""
+  const isSummary = searchParams.get('summary') === '1'
 
   try {
     const db = createDb()
@@ -122,6 +123,16 @@ export async function GET(
     const orderByTime = messageType === 'sent' ? messages.sentAt : messages.receivedAt
     
     const results = await db.query.messages.findMany({
+      columns: isSummary
+        ? {
+            id: true,
+            fromAddress: true,
+            toAddress: true,
+            subject: true,
+            sentAt: true,
+            receivedAt: true,
+          }
+        : undefined,
       where: and(...conditions),
       orderBy: (messages, { desc }) => [
         desc(orderByTime),
@@ -147,8 +158,7 @@ export async function GET(
         from_address: msg?.fromAddress,
         to_address: msg?.toAddress,
         subject: msg.subject,
-        content: msg.content,
-        html: msg.html,
+        ...(isSummary ? {} : { content: msg.content, html: msg.html }),
         sent_at: msg.sentAt?.getTime(),
         received_at: msg.receivedAt?.getTime()
       })),

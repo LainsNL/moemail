@@ -65,10 +65,11 @@ export function useConfig(enabled = true) {
   const store = useConfigStore()
 
   useEffect(() => {
-    if (enabled && !store.config && !store.loading) {
+    // 增加 !store.error 判断，避免接口异常时陷入死循环重请求
+    if (enabled && !store.config && !store.loading && !store.error) {
       store.fetch()
     }
-  }, [enabled, store.config, store.loading])
+  }, [enabled, store.config, store.loading, store.error])
 
   return store
 } 

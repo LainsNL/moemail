@@ -66,6 +66,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
   const [searchQuery, setSearchQuery] = useState("")
   const searchRef = useRef("")
   const isFetchingRef = useRef(false)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { toast } = useToast()
 
   // 当 messages 改变时更新 ref
@@ -89,11 +90,16 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
     searchRef.current = ""
   }, [email.id])
 
-  const fetchMessages = async (cursor?: string, queryOverride?: string) => {
+  const fetchMessages = async (
+    cursor?: string,
+    queryOverride?: string,
+    options?: { replace?: boolean }
+  ) => {
     isFetchingRef.current = true
     try {
       const activeQuery = queryOverride !== undefined ? queryOverride : searchRef.current
       const url = new URL(`/api/emails/${email.id}`, window.location.origin)
+      url.searchParams.set('summary', '1')
       if (messageType === 'sent') {
         url.searchParams.set('type', 'sent')
       }
@@ -108,7 +114,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
       
       if (!cursor) {
         const newMessages = data.messages
-        if (activeQuery || queryOverride !== undefined) {
+        if (activeQuery || options?.replace) {
           setMessages(newMessages)
           setNextCursor(data.nextCursor)
           setTotal(data.total)
@@ -164,19 +170,19 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await fetchMessages(undefined, searchRef.current)
+    await fetchMessages(undefined, searchRef.current || undefined)
   }
 
-  const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
-    if (loadingMore) return
+  const handleScroll = useThrottle(() => {
+    const container = scrollContainerRef.current
+    if (!container || loadingMore || isFetchingRef.current || !nextCursor) return
 
-    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
-    const threshold = clientHeight * 1.5
-    const remainingScroll = scrollHeight - scrollTop
+    const { scrollHeight, scrollTop, clientHeight } = container
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
 
-    if (remainingScroll <= threshold && nextCursor) {
+    if (distanceToBottom <= 160) {
       setLoadingMore(true)
-      fetchMessages(nextCursor, searchRef.current)
+      fetchMessages(nextCursor, searchRef.current || undefined)
     }
   }, 200)
 
@@ -224,7 +230,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
     }
     setLoading(true)
     setNextCursor(null)
-    fetchMessages(undefined, searchQuery)
+    fetchMessages(undefined, searchQuery || undefined, { replace: true })
     startPolling() 
 
     return () => {
@@ -281,7 +287,11 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto" onScroll={handleScroll}>
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-auto overscroll-y-contain"
+        onScroll={handleScroll}
+      >
         {loading ? (
           <div className="p-4 text-center text-sm text-gray-500">{t("loading")}</div>
         ) : messages.length > 0 ? (

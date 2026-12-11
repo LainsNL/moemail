@@ -59,8 +59,12 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
   const [emailToDelete, setEmailToDelete] = useState<Email | null>(null)
   const [searchInput, setSearchInput] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
+  const userId = session?.user?.id
   const emailsRef = useRef<Email[]>([])
   const searchRef = useRef("")
+  const prevSearchRef = useRef("")
+  const isFetchingRef = useRef(false)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -76,7 +80,12 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
     return () => clearTimeout(timer)
   }, [searchInput])
 
-  const fetchEmails = async (cursor?: string, queryOverride?: string) => {
+  const fetchEmails = async (
+    cursor?: string,
+    queryOverride?: string,
+    options?: { replace?: boolean }
+  ) => {
+    isFetchingRef.current = true
     try {
       const activeQuery = queryOverride !== undefined ? queryOverride : searchRef.current
       const url = new URL("/api/emails", window.location.origin)
@@ -91,7 +100,7 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
       
       if (!cursor) {
         const newEmails = data.emails
-        if (activeQuery || queryOverride !== undefined) {
+        if (activeQuery || options?.replace) {
           setEmails(newEmails)
           setNextCursor(data.nextCursor)
           setTotal(data.total)
@@ -121,6 +130,7 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
     } catch (error) {
       console.error("Failed to fetch emails:", error)
     } finally {
+      isFetchingRef.current = false
       setLoading(false)
       setRefreshing(false)
       setLoadingMore(false)
@@ -129,29 +139,33 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await fetchEmails(undefined, searchRef.current)
+    await fetchEmails(undefined, searchRef.current || undefined)
   }
 
-  const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
-    if (loadingMore) return
+  const handleScroll = useThrottle(() => {
+    const container = scrollContainerRef.current
+    if (!container || loadingMore || isFetchingRef.current || !nextCursor) return
 
-    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
-    const threshold = clientHeight * 1.5
-    const remainingScroll = scrollHeight - scrollTop
+    const { scrollHeight, scrollTop, clientHeight } = container
+    // 真实距底距离需减去可视高度 clientHeight，避免列表刚开始滚动就误触加载
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
 
-    if (remainingScroll <= threshold && nextCursor) {
+    if (distanceToBottom <= 160) {
       setLoadingMore(true)
-      fetchEmails(nextCursor, searchRef.current)
+      fetchEmails(nextCursor, searchRef.current || undefined)
     }
   }, 200)
 
   useEffect(() => {
-    if (session) {
+    if (!userId) return
+    const searchChanged = prevSearchRef.current !== searchQuery
+    prevSearchRef.current = searchQuery
+    if (emailsRef.current.length === 0 || searchChanged) {
       setLoading(true)
-      fetchEmails(undefined, searchQuery)
     }
+    fetchEmails(undefined, searchQuery || undefined, { replace: searchChanged })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, searchQuery])
+  }, [userId, searchQuery])
 
   const handleDelete = async (email: Email) => {
     try {
@@ -240,7 +254,11 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
           </div>
         </div>
         
-        <div className="flex-1 overflow-auto p-2" onScroll={handleScroll}>
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-auto overscroll-y-contain p-2"
+          onScroll={handleScroll}
+        >
           {loading ? (
             <div className="text-center text-sm text-gray-500">{t("loading")}</div>
           ) : emails.length > 0 ? (

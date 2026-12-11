@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { Mail, Calendar, RefreshCw, Search, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useThrottle } from "@/hooks/use-throttle"
@@ -57,14 +58,16 @@ export function SharedMessageList({
   total = 0,
   t,
 }: SharedMessageListProps) {
-  const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
-    if (loadingMore || !hasMore || !onLoadMore) return
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
-    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
-    const threshold = clientHeight * 1.5
-    const remainingScroll = scrollHeight - scrollTop
+  const handleScroll = useThrottle(() => {
+    const container = scrollContainerRef.current
+    if (!container || loadingMore || !hasMore || !onLoadMore) return
 
-    if (remainingScroll <= threshold) {
+    const { scrollHeight, scrollTop, clientHeight } = container
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
+
+    if (distanceToBottom <= 160) {
       onLoadMore()
     }
   }, 200)
@@ -110,7 +113,11 @@ export function SharedMessageList({
         </div>
       )}
 
-      <div className="flex-1 overflow-auto" onScroll={handleScroll}>
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-auto overscroll-y-contain"
+        onScroll={handleScroll}
+      >
         {loading ? (
           <div className="p-4 text-center text-sm text-gray-500">
             <RefreshCw className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />

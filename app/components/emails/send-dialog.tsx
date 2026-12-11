@@ -43,6 +43,22 @@ import {
 
 export type { EmailBodyFormat as EmailSendFormat }
 
+/**
+ * 在浏览器端直接将 File 转为 Base64，避免 Edge Worker 消耗宝贵的 CPU 时间做二进制编解码
+ */
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result || "")
+      const commaIndex = result.indexOf(",")
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result)
+    }
+    reader.onerror = () => reject(reader.error || new Error("Failed to read attachment"))
+    reader.readAsDataURL(file)
+  })
+}
+
 interface SendDialogProps {
   emailId: string
   fromAddress: string
@@ -272,37 +288,30 @@ export function SendDialog({
     setLoading(true)
     try {
       const targetUrl = sendEndpoint || `/api/emails/${emailId}/send`
-      let response: Response
+      const attachments =
+        files.length > 0
+          ? await Promise.all(
+              files.map(async (file) => ({
+                filename: file.name || "attachment",
+                contentType: file.type || "application/octet-stream",
+                base64Content: await readFileAsBase64(file),
+              }))
+            )
+          : undefined
 
-      if (files.length > 0) {
-        const formData = new FormData()
-        formData.append("to", to.trim())
-        if (cc.trim()) formData.append("cc", cc.trim())
-        if (bcc.trim()) formData.append("bcc", bcc.trim())
-        formData.append("subject", subject.trim())
-        formData.append("content", content)
-        formData.append("format", format)
-        for (const file of files) {
-          formData.append("files", file)
-        }
-        response = await fetch(targetUrl, {
-          method: "POST",
-          body: formData,
-        })
-      } else {
-        response = await fetch(targetUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: to.trim(),
-            ...(cc.trim() ? { cc: cc.trim() } : {}),
-            ...(bcc.trim() ? { bcc: bcc.trim() } : {}),
-            subject: subject.trim(),
-            content,
-            format,
-          })
-        })
-      }
+      const response = await fetch(targetUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: to.trim(),
+          ...(cc.trim() ? { cc: cc.trim() } : {}),
+          ...(bcc.trim() ? { bcc: bcc.trim() } : {}),
+          subject: subject.trim(),
+          content,
+          format,
+          ...(attachments ? { attachments } : {}),
+        }),
+      })
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
