@@ -75,6 +75,41 @@ export const messages = sqliteTable("message", {
   emailIdReceivedAtTypeIdx: index("message_email_id_received_at_type_idx").on(table.emailId, table.receivedAt, table.type),
 }))
 
+export const attachments = sqliteTable("attachment", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  messageId: text("message_id")
+    .notNull()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  // 小附件以 Base64 暂存，超过阈值或过期被清理后为 null 且 stored=false
+  content: text("content"),
+  stored: integer("stored", { mode: "boolean" }).notNull().default(false),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+}, (table) => ({
+  messageIdIdx: index("attachment_message_id_idx").on(table.messageId),
+  expiresAtIdx: index("attachment_expires_at_idx").on(table.expiresAt),
+}))
+
+export const attachmentChunks = sqliteTable("attachment_chunk", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  attachmentId: text("attachment_id")
+    .notNull()
+    .references(() => attachments.id, { onDelete: "cascade" }),
+  chunkIndex: integer("chunk_index").notNull(),
+  // 分片存储不超过 ~1 MB 的 Base64 数据，绕开 D1 单行 2,000,000 bytes 上限
+  content: text("content").notNull(),
+}, (table) => ({
+  attachmentChunkUnique: uniqueIndex("attachment_chunk_attachment_idx_unique").on(
+    table.attachmentId,
+    table.chunkIndex
+  ),
+}))
+
 export const webhooks = sqliteTable('webhook', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: text('user_id')

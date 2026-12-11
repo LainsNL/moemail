@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
 import { useToast } from "@/components/ui/use-toast"
 import { ShareMessageDialog } from "./share-message-dialog"
+import { AttachmentList } from "./attachment-list"
+import type { AttachmentMeta } from "@/lib/attachments"
 
 interface Message {
   id: string
@@ -18,6 +20,7 @@ interface Message {
   html?: string
   received_at?: number
   sent_at?: number
+  attachments?: AttachmentMeta[]
 }
 
 interface MessageViewProps {
@@ -259,6 +262,13 @@ export function MessageView({ emailId, messageId, messageType = 'received', canR
           <p>{t("time")}: {new Date(message.sent_at || message.received_at || 0).toLocaleString()}</p>
         </div>
       </div>
+
+      <AttachmentList
+        attachments={message.attachments}
+        getDownloadUrl={(attachmentId) =>
+          `/api/emails/${emailId}/${message.id}/attachments/${attachmentId}`
+        }
+      />
       
       {message.html && message.content && (
         <div className="border-b border-primary/20 p-2">

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select"
 import { EMAIL_CONFIG } from "@/config"
 import { useConfig } from "@/hooks/use-config"
+import { ATTACHMENT_LIMITS } from "@/lib/attachments"
 
 export function WebsiteConfigPanel() {
   const t = useTranslations("profile.website")
@@ -31,6 +32,15 @@ export function WebsiteConfigPanel() {
   const [knightDomains, setKnightDomains] = useState<string>("")
   const [adminContact, setAdminContact] = useState<string>("")
   const [maxEmails, setMaxEmails] = useState<string>(EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString())
+  const [attachmentRetentionMs, setAttachmentRetentionMs] = useState<string>(
+    ATTACHMENT_LIMITS.DEFAULT_RETENTION_MS.toString()
+  )
+  const [attachmentMaxFileMb, setAttachmentMaxFileMb] = useState<string>(
+    (ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_FILE_BYTES / (1024 * 1024)).toString()
+  )
+  const [attachmentMaxTotalMb, setAttachmentMaxTotalMb] = useState<string>(
+    (ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_TOTAL_BYTES / (1024 * 1024)).toString()
+  )
   const [turnstileEnabled, setTurnstileEnabled] = useState(false)
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("")
   const [turnstileSecretKey, setTurnstileSecretKey] = useState("")
@@ -51,6 +61,9 @@ export function WebsiteConfigPanel() {
         emailDomains: string,
         adminContact: string,
         maxEmails: string,
+        attachmentRetentionMs?: number,
+        attachmentMaxFileBytes?: number,
+        attachmentMaxTotalBytes?: number,
         roleDomainsConfig?: {
           defaultDomains: string,
           roleDomains: {
@@ -73,6 +86,15 @@ export function WebsiteConfigPanel() {
       setKnightDomains(data.roleDomainsConfig?.roleDomains.knight ?? "")
       setAdminContact(data.adminContact)
       setMaxEmails(data.maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString())
+      setAttachmentRetentionMs(
+        (data.attachmentRetentionMs ?? ATTACHMENT_LIMITS.DEFAULT_RETENTION_MS).toString()
+      )
+      const fileBytes =
+        data.attachmentMaxFileBytes ?? ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_FILE_BYTES
+      const totalBytes =
+        data.attachmentMaxTotalBytes ?? ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_TOTAL_BYTES
+      setAttachmentMaxFileMb(String(Number((fileBytes / (1024 * 1024)).toFixed(2))))
+      setAttachmentMaxTotalMb(String(Number((totalBytes / (1024 * 1024)).toFixed(2))))
       setTurnstileEnabled(Boolean(data.turnstile?.enabled))
       setTurnstileSiteKey(data.turnstile?.siteKey ?? "")
       setTurnstileSecretKey(data.turnstile?.secretKey ?? "")
@@ -82,6 +104,15 @@ export function WebsiteConfigPanel() {
   const handleSave = async () => {
     setLoading(true)
     try {
+      const maxMbCap = ATTACHMENT_LIMITS.MAX_CONFIGURABLE_STORED_BYTES / (1024 * 1024)
+      const parsedFileMb = Math.min(maxMbCap, Math.max(0, Number(attachmentMaxFileMb) || 0))
+      const parsedTotalMb = Math.min(
+        maxMbCap,
+        Math.max(parsedFileMb, Number(attachmentMaxTotalMb) || 0)
+      )
+      const attachmentMaxFileBytes = Math.round(parsedFileMb * 1024 * 1024)
+      const attachmentMaxTotalBytes = Math.round(parsedTotalMb * 1024 * 1024)
+
       const res = await fetch("/api/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -95,6 +126,9 @@ export function WebsiteConfigPanel() {
           },
           adminContact,
           maxEmails: maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString(),
+          attachmentRetentionMs: Number(attachmentRetentionMs),
+          attachmentMaxFileBytes,
+          attachmentMaxTotalBytes,
           turnstile: {
             enabled: turnstileEnabled,
             siteKey: turnstileSiteKey,
@@ -207,6 +241,56 @@ export function WebsiteConfigPanel() {
               placeholder={`${EMAIL_CONFIG.MAX_ACTIVE_EMAILS}`}
             />
           </div>
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-dashed border-primary/40 p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-4">
+              <span className="text-sm shrink-0">{t("attachmentRetention")}:</span>
+              <Select value={attachmentRetentionMs} onValueChange={setAttachmentRetentionMs}>
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="3600000">{t("retention1h")}</SelectItem>
+                  <SelectItem value="86400000">{t("retention24h")}</SelectItem>
+                  <SelectItem value="259200000">{t("retention3d")}</SelectItem>
+                  <SelectItem value="604800000">{t("retention7d")}</SelectItem>
+                  <SelectItem value="-1">{t("retentionFollowEmail")}</SelectItem>
+                  <SelectItem value="0">{t("retentionDisabled")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("attachmentRetentionDescription")}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <Label className="text-xs">{t("attachmentMaxFileMb")}</Label>
+              <Input
+                type="number"
+                min="0"
+                max="15"
+                step="0.5"
+                value={attachmentMaxFileMb}
+                onChange={(e) => setAttachmentMaxFileMb(e.target.value)}
+                disabled={attachmentRetentionMs === "0"}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">{t("attachmentMaxTotalMb")}</Label>
+              <Input
+                type="number"
+                min="0"
+                max="15"
+                step="0.5"
+                value={attachmentMaxTotalMb}
+                onChange={(e) => setAttachmentMaxTotalMb(e.target.value)}
+                disabled={attachmentRetentionMs === "0"}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("attachmentLimitWarning")}</p>
         </div>
 
         <div className="space-y-4 rounded-lg border border-dashed border-primary/40 p-4">

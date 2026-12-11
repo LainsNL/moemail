@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/use-toast"
 import { useCopy } from "@/hooks/use-copy"
 import { EMAIL_CONFIG } from "@/config"
+import type { AttachmentMeta, AttachmentStoragePolicy } from "@/lib/attachments"
 
 interface Email {
   id: string
@@ -35,6 +36,7 @@ interface Email {
   }
   canSend: boolean
   sendDisabledReason?: string
+  attachmentPolicy?: AttachmentStoragePolicy
 }
 
 interface Message {
@@ -50,6 +52,7 @@ interface MessageDetail extends Message {
   content?: string
   html?: string
   type?: "received" | "sent"
+  attachments?: AttachmentMeta[]
 }
 
 interface SharedEmailPageClientProps {
@@ -379,6 +382,7 @@ export function SharedEmailPageClient({
               fromAddress={email.address}
               sendEndpoint={`/api/shared/${token}/send`}
               disabled={!canActuallySend}
+              attachmentPolicy={email.attachmentPolicy}
               onSendSuccess={handleSendSuccess}
             />
           )}
@@ -458,6 +462,9 @@ export function SharedEmailPageClient({
               loading={messageLoading}
               canReply={canActuallySend}
               onReply={handleReply}
+              getAttachmentUrl={(messageId, attachmentId) =>
+                `/api/shared/${token}/messages/${messageId}/attachments/${attachmentId}`
+              }
               t={detailTranslations}
             />
           </div>
@@ -506,6 +513,9 @@ export function SharedEmailPageClient({
                     loading={messageLoading}
                     canReply={canActuallySend}
                     onReply={handleReply}
+                    getAttachmentUrl={(messageId, attachmentId) =>
+                      `/api/shared/${token}/messages/${messageId}/attachments/${attachmentId}`
+                    }
                     t={detailTranslations}
                   />
                 </div>
@@ -525,6 +535,7 @@ export function SharedEmailPageClient({
           initialTo={replyDraft.to}
           initialSubject={replyDraft.subject}
           initialContent={replyDraft.content}
+          attachmentPolicy={email.attachmentPolicy}
           hideTrigger
           onSendSuccess={handleSendSuccess}
         />

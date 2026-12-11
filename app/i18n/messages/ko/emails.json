@@ -74,13 +74,23 @@
     "contentPlaceholderHtml": "HTML 소스 입력",
     "formatText": "일반 텍스트 (자동 줄바꿈)",
     "formatHtml": "HTML 소스",
+    "editMode": "편집",
+    "previewMode": "미리보기",
+    "previewEmpty": "본문을 입력하면 발신 미리보기를 확인할 수 있습니다",
+    "noSubject": "(제목 없음)",
     "send": "보내기",
     "sending": "보내는 중...",
     "success": "이메일이 성공적으로 전송되었습니다",
     "failed": "이메일 전송에 실패했습니다",
     "dailyLimitReached": "일일 전송 제한에 도달했습니다",
     "dailyLimit": "일일 제한: {count}/{max}",
-    "dailyLimitUnit": "이메일/일"
+    "dailyLimitUnit": "이메일/일",
+    "addAttachment": "첨부 파일 추가",
+    "attachmentHint": "최대 {maxCount}개 / {maxSendMb} MB (개별 {maxFileMb} MB · 합계 {maxTotalMb} MB 이하 임시 저장)",
+    "attachmentHintNoStore": "최대 {maxCount}개 / {maxSendMb} MB (전송 전용, 저장 비활성화)",
+    "attachmentCountLimit": "이메일당 최대 {max}개까지 첨부할 수 있습니다",
+    "attachmentSizeLimit": "첨부 파일 총 용량은 {max} MB를 초과할 수 없습니다",
+    "sendOnlyBadge": "전송 전용(미저장)"
   },
   "messageView": {
     "loading": "메시지 세부 정보 로딩 중...",
@@ -93,6 +103,13 @@
     "htmlFormat": "HTML 형식",
     "textFormat": "일반 텍스트 형식",
     "reply": "답장"
+  },
+  "attachments": {
+    "title": "첨부 파일 ({count})",
+    "download": "다운로드",
+    "expired": "만료됨",
+    "notStored": "저장 안 됨",
+    "expiresAt": "{time}까지 보관"
   },
   "share": {
     "title": "메일함 공유",

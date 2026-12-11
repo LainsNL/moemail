@@ -1,67 +1,151 @@
 import { Db } from "./db"
 import { messages } from "./schema"
 import { checkSendPermission } from "./send-permissions"
+import {
+  ATTACHMENT_LIMITS,
+  bytesToBase64,
+  getAttachmentPolicy,
+  saveMessageAttachments,
+  type AttachmentToArchive,
+} from "./attachments"
+import {
+  escapeHtml,
+  formatOutgoingEmail,
+  plainTextToHtml,
+  stripHtmlToText,
+  type EmailBodyFormat,
+} from "./email-format"
 
-export type EmailBodyFormat = "text" | "html"
+export {
+  escapeHtml,
+  formatOutgoingEmail,
+  plainTextToHtml,
+  stripHtmlToText,
+  type EmailBodyFormat,
+}
 
 export interface SendEmailPayload {
   to: string
   subject: string
   content: string
   format?: EmailBodyFormat
+  attachments?: AttachmentToArchive[]
 }
 
 const EMAIL_ADDRESS_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
- * 转义 HTML 特殊字符，避免纯文本中的尖括号等符号被解析或吞掉
+ * 解析发件请求体，同时兼容 JSON 与 multipart/form-data（带文件上传）
  */
-export function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-}
+export async function parseSendEmailRequest(
+  request: Request
+): Promise<{ ok: true; payload: SendEmailPayload } | { ok: false; status: number; error: string }> {
+  const contentType = request.headers.get("content-type") || ""
 
-/**
- * 将纯文本换行自动转换为 HTML <br />，同时保留空白字符排版
- */
-export function plainTextToHtml(text: string): string {
-  const escaped = escapeHtml(text).replace(/\r?\n/g, "<br />\n")
-  return `<div style="white-space: pre-wrap; word-break: break-word; font-family: system-ui, -apple-system, sans-serif;">${escaped}</div>`
-}
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData()
+    const to = String(formData.get("to") ?? "")
+    const subject = String(formData.get("subject") ?? "")
+    const content = String(formData.get("content") ?? "")
+    const formatRaw = String(formData.get("format") ?? "text")
+    const format: EmailBodyFormat = formatRaw === "html" ? "html" : "text"
 
-/**
- * 从 HTML 提取基础纯文本，用于邮件全文搜索与纯文本回退
- */
-export function stripHtmlToText(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-}
+    const fileEntries = formData
+      .getAll("files")
+      .filter((item): item is File => typeof File !== "undefined" && item instanceof File && item.size >= 0)
 
-/**
- * 格式化发件正文为 html 与 text 双载荷
- */
-export function formatOutgoingEmail(
-  content: string,
-  format: EmailBodyFormat = "text"
-): { html: string; text: string } {
-  if (format === "html") {
+    if (fileEntries.length > ATTACHMENT_LIMITS.MAX_SEND_COUNT) {
+      return {
+        ok: false,
+        status: 400,
+        error: `单封邮件最多添加 ${ATTACHMENT_LIMITS.MAX_SEND_COUNT} 个附件`,
+      }
+    }
+
+    let totalBytes = 0
+    const parsedAttachments: AttachmentToArchive[] = []
+    for (const file of fileEntries) {
+      totalBytes += file.size
+      if (totalBytes > ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES) {
+        return {
+          ok: false,
+          status: 400,
+          error: `单封邮件附件总大小不能超过 ${Math.round(ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES / (1024 * 1024))} MB`,
+        }
+      }
+      const buffer = await file.arrayBuffer()
+      parsedAttachments.push({
+        filename: file.name || "attachment",
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+        base64Content: bytesToBase64(new Uint8Array(buffer)),
+      })
+    }
+
     return {
-      html: content,
-      text: stripHtmlToText(content),
+      ok: true,
+      payload: {
+        to,
+        subject,
+        content,
+        format,
+        attachments: parsedAttachments,
+      },
+    }
+  }
+
+  const jsonBody = (await request.json()) as SendEmailPayload & {
+    attachments?: Array<{
+      filename?: string
+      content?: string
+      base64Content?: string
+      contentType?: string
+      content_type?: string
+      size?: number
+    }>
+  }
+
+  let parsedAttachments: AttachmentToArchive[] | undefined
+  if (Array.isArray(jsonBody.attachments) && jsonBody.attachments.length > 0) {
+    if (jsonBody.attachments.length > ATTACHMENT_LIMITS.MAX_SEND_COUNT) {
+      return {
+        ok: false,
+        status: 400,
+        error: `单封邮件最多添加 ${ATTACHMENT_LIMITS.MAX_SEND_COUNT} 个附件`,
+      }
+    }
+    let totalBytes = 0
+    parsedAttachments = []
+    for (const item of jsonBody.attachments) {
+      const b64 = item.base64Content || item.content || ""
+      const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0
+      const exactSize = Math.max(0, Math.floor((b64.length * 3) / 4) - padding)
+      totalBytes += exactSize
+      if (totalBytes > ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES) {
+        return {
+          ok: false,
+          status: 400,
+          error: `单封邮件附件总大小不能超过 ${Math.round(ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES / (1024 * 1024))} MB`,
+        }
+      }
+      parsedAttachments.push({
+        filename: item.filename || "attachment",
+        contentType: item.contentType || item.content_type || "application/octet-stream",
+        size: exactSize,
+        base64Content: b64,
+      })
     }
   }
 
   return {
-    html: plainTextToHtml(content),
-    text: content,
+    ok: true,
+    payload: {
+      to: jsonBody.to,
+      subject: jsonBody.subject,
+      content: jsonBody.content,
+      format: jsonBody.format,
+      attachments: parsedAttachments,
+    },
   }
 }
 
@@ -72,20 +156,31 @@ async function sendWithResend(params: {
   text: string
   fromEmail: string
   apiKey: string
+  attachments?: AttachmentToArchive[]
 }) {
+  const payload: Record<string, unknown> = {
+    from: params.fromEmail,
+    to: [params.to],
+    subject: params.subject,
+    html: params.html,
+    text: params.text,
+  }
+
+  if (params.attachments && params.attachments.length > 0) {
+    payload.attachments = params.attachments.map((att) => ({
+      filename: att.filename,
+      content: att.base64Content,
+      content_type: att.contentType,
+    }))
+  }
+
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${params.apiKey}`,
     },
-    body: JSON.stringify({
-      from: params.fromEmail,
-      to: [params.to],
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
-    }),
+    body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
@@ -103,6 +198,7 @@ export async function sendEmailFromMailbox(params: {
   env: CloudflareEnv
   emailId: string
   fromAddress: string
+  emailExpiresAt: Date
   ownerUserId: string
   payload: SendEmailPayload
 }): Promise<{
@@ -111,7 +207,7 @@ export async function sendEmailFromMailbox(params: {
   error?: string
   remainingEmails?: number
 }> {
-  const { db, env, emailId, fromAddress, ownerUserId, payload } = params
+  const { db, env, emailId, fromAddress, emailExpiresAt, ownerUserId, payload } = params
   const to = payload.to?.trim() || ""
   const subject = payload.subject?.trim() || ""
   const content = payload.content || ""
@@ -142,7 +238,11 @@ export async function sendEmailFromMailbox(params: {
     }
   }
 
-  const apiKey = await env.SITE_CONFIG.get("RESEND_API_KEY")
+  const [apiKey, attachmentPolicy] = await Promise.all([
+    env.SITE_CONFIG.get("RESEND_API_KEY"),
+    getAttachmentPolicy(env.SITE_CONFIG),
+  ])
+
   if (!apiKey) {
     return {
       ok: false,
@@ -160,17 +260,36 @@ export async function sendEmailFromMailbox(params: {
     text,
     fromEmail: fromAddress,
     apiKey,
+    attachments: payload.attachments,
   })
 
-  await db.insert(messages).values({
-    emailId,
-    fromAddress,
-    toAddress: to,
-    subject,
-    content: text,
-    type: "sent",
-    html,
-  })
+  const [savedMessage] = await db
+    .insert(messages)
+    .values({
+      emailId,
+      fromAddress,
+      toAddress: to,
+      subject,
+      content: text,
+      type: "sent",
+      html,
+    })
+    .returning({ id: messages.id })
+
+  if (savedMessage && payload.attachments && payload.attachments.length > 0) {
+    try {
+      await saveMessageAttachments({
+        db,
+        messageId: savedMessage.id,
+        items: payload.attachments,
+        policy: attachmentPolicy,
+        emailExpiresAt,
+      })
+    } catch (attachErr) {
+      // 邮件已通过 Resend 发出，附件归档失败仅记录日志不推翻发件成功状态
+      console.error("Failed to archive outgoing attachments:", attachErr)
+    }
+  }
 
   // 成功发送后同步扣减本次返回给前端的剩余额度
   const remainingEmails =

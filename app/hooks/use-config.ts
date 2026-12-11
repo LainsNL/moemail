@@ -3,6 +3,7 @@
 import { create } from "zustand"
 import { Role, ROLES } from "@/lib/permissions"
 import { EMAIL_CONFIG } from "@/config"
+import { ATTACHMENT_LIMITS } from "@/lib/attachments"
 import { useEffect } from "react"
 
 interface Config {
@@ -11,6 +12,9 @@ interface Config {
   emailDomainsArray: string[]
   adminContact: string
   maxEmails: number
+  attachmentRetentionMs: number
+  attachmentMaxFileBytes: number
+  attachmentMaxTotalBytes: number
 }
 
 interface ConfigStore {
@@ -38,7 +42,13 @@ const useConfigStore = create<ConfigStore>((set) => ({
             ? data.emailDomains.split(',').map((d) => d.trim()).filter(Boolean)
             : [],
           adminContact: data.adminContact || "",
-          maxEmails: Number(data.maxEmails) || EMAIL_CONFIG.MAX_ACTIVE_EMAILS
+          maxEmails: Number(data.maxEmails) || EMAIL_CONFIG.MAX_ACTIVE_EMAILS,
+          attachmentRetentionMs:
+            data.attachmentRetentionMs ?? ATTACHMENT_LIMITS.DEFAULT_RETENTION_MS,
+          attachmentMaxFileBytes:
+            data.attachmentMaxFileBytes ?? ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_FILE_BYTES,
+          attachmentMaxTotalBytes:
+            data.attachmentMaxTotalBytes ?? ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_TOTAL_BYTES,
         },
         loading: false
       })
@@ -51,14 +61,14 @@ const useConfigStore = create<ConfigStore>((set) => ({
   }
 }))
 
-export function useConfig() {
+export function useConfig(enabled = true) {
   const store = useConfigStore()
 
   useEffect(() => {
-    if (!store.config && !store.loading) {
+    if (enabled && !store.config && !store.loading) {
       store.fetch()
     }
-  }, [store.config, store.loading])
+  }, [enabled, store.config, store.loading])
 
   return store
 } 

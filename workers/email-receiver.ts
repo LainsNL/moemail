@@ -1,13 +1,19 @@
 import { Env } from '../types'
 import { drizzle } from 'drizzle-orm/d1'
-import { messages, emails, webhooks } from '../app/lib/schema'
+import { messages, emails, webhooks, attachments, attachmentChunks } from '../app/lib/schema'
 import { eq, sql } from 'drizzle-orm'
 import PostalMime from 'postal-mime'
 import { WEBHOOK_CONFIG } from '../app/config/webhook'
 import { EmailMessage } from '../app/lib/webhook'
+import {
+  bytesToBase64,
+  getAttachmentPolicy,
+  saveMessageAttachments,
+  type AttachmentToArchive,
+} from '../app/lib/attachments'
 
 const handleEmail = async (message: ForwardableEmailMessage, env: Env) => {
-  const db = drizzle(env.DB, { schema: { messages, emails, webhooks } })
+  const db = drizzle(env.DB, { schema: { messages, emails, webhooks, attachments, attachmentChunks } })
 
   const parsedMessage = await PostalMime.parse(message.raw)
 
@@ -31,6 +37,53 @@ const handleEmail = async (message: ForwardableEmailMessage, env: Env) => {
       html: parsedMessage.html || '',
       type: 'received',
     }).returning().get()
+
+    if (parsedMessage.attachments && parsedMessage.attachments.length > 0) {
+      try {
+        // 兼容未绑定 SITE_CONFIG 的老 Worker 配置，未绑定时回退默认策略
+        const kv = (env as Partial<Env>).SITE_CONFIG
+        const policy = await getAttachmentPolicy(kv)
+
+        let storedTotalBytes = 0
+        const items: AttachmentToArchive[] = parsedMessage.attachments.map((att, index) => {
+          const bytes = att.content instanceof Uint8Array
+            ? att.content
+            : new Uint8Array(att.content)
+          const size = bytes.byteLength
+          const fallbackName = att.contentId
+            ? `inline-${att.contentId.replace(/[<>]/g, "")}`
+            : `attachment-${index + 1}`
+
+          // 超过配置上限或关闭存档时跳过 Base64 编码以节省 Worker 内存
+          const shouldEncode =
+            policy.retentionMs !== 0 &&
+            size > 0 &&
+            size <= policy.maxStoredFileBytes &&
+            storedTotalBytes + size <= policy.maxStoredTotalBytes
+
+          if (shouldEncode) {
+            storedTotalBytes += size
+          }
+
+          return {
+            filename: att.filename || fallbackName,
+            contentType: att.mimeType || "application/octet-stream",
+            size,
+            base64Content: shouldEncode ? bytesToBase64(bytes) : "",
+          }
+        })
+
+        await saveMessageAttachments({
+          db,
+          messageId: savedMessage.id,
+          items,
+          policy,
+          emailExpiresAt: targetEmail.expiresAt,
+        })
+      } catch (attachErr) {
+        console.error('Failed to save email attachments:', attachErr)
+      }
+    }
 
     const webhook = await db.query.webhooks.findFirst({
       where: eq(webhooks.userId, targetEmail!.userId!)
@@ -72,4 +125,4 @@ const worker = {
   }
 }
 
-export default worker 
+export default worker

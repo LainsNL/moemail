@@ -2,6 +2,7 @@ import { messages } from "@/lib/schema"
 import { eq, and } from "drizzle-orm"
 import { NextResponse } from "next/server"
 import { validateEmailShareToken } from "@/lib/shared-data"
+import { listMessageAttachmentsMeta } from "@/lib/attachments"
 
 export const runtime = "edge"
 
@@ -44,6 +45,8 @@ export async function GET(
       )
     }
 
+    const messageAttachments = await listMessageAttachmentsMeta(db, message.id)
+
     return NextResponse.json({
       message: {
         id: message.id,
@@ -54,7 +57,8 @@ export async function GET(
         html: message.html,
         received_at: message.receivedAt.getTime(),
         sent_at: message.sentAt.getTime(),
-        type: (message.type as "received" | "sent") || "received"
+        type: (message.type as "received" | "sent") || "received",
+        attachments: messageAttachments
       }
     })
   } catch (error) {

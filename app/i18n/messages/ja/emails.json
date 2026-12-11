@@ -74,13 +74,23 @@
     "contentPlaceholderHtml": "HTML ソースを入力",
     "formatText": "テキスト（自動改行）",
     "formatHtml": "HTML ソース",
+    "editMode": "編集",
+    "previewMode": "プレビュー",
+    "previewEmpty": "本文を入力すると送信イメージをプレビューできます",
+    "noSubject": "(件名なし)",
     "send": "送信",
     "sending": "送信中...",
     "success": "メールを送信しました",
     "failed": "メールの送信に失敗しました",
     "dailyLimitReached": "1日の送信上限に達しました",
     "dailyLimit": "1日の上限: {count}/{max}",
-    "dailyLimitUnit": "通/日"
+    "dailyLimitUnit": "通/日",
+    "addAttachment": "添付ファイルを追加",
+    "attachmentHint": "最大 {maxCount} 件 / {maxSendMb} MB（1 件 {maxFileMb} MB・合計 {maxTotalMb} MB 以下を保存）",
+    "attachmentHintNoStore": "最大 {maxCount} 件 / {maxSendMb} MB（送信のみ・保存無効）",
+    "attachmentCountLimit": "1 通につき最大 {max} 件まで添付できます",
+    "attachmentSizeLimit": "添付ファイルの合計サイズは {max} MB を超えられません",
+    "sendOnlyBadge": "送信のみ・未保存"
   },
   "messageView": {
     "loading": "メール詳細を読み込み中...",
@@ -93,6 +103,13 @@
     "htmlFormat": "HTML 表示",
     "textFormat": "テキスト表示",
     "reply": "返信"
+  },
+  "attachments": {
+    "title": "添付ファイル ({count})",
+    "download": "ダウンロード",
+    "expired": "期限切れ",
+    "notStored": "未保存",
+    "expiresAt": "{time} まで保存"
   },
   "share": {
     "title": "メールボックスを共有",

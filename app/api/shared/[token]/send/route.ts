@@ -1,16 +1,9 @@
 import { NextResponse } from "next/server"
 import { getRequestContext } from "@cloudflare/next-on-pages"
-import { sendEmailFromMailbox, type EmailBodyFormat } from "@/lib/email-send"
+import { parseSendEmailRequest, sendEmailFromMailbox } from "@/lib/email-send"
 import { validateEmailShareToken } from "@/lib/shared-data"
 
 export const runtime = "edge"
-
-interface SharedSendEmailRequest {
-  to: string
-  subject: string
-  content: string
-  format?: EmailBodyFormat
-}
 
 // 通过拥有发件权限的分享链接发送邮件
 export async function POST(
@@ -42,15 +35,23 @@ export async function POST(
       )
     }
 
-    const body = await request.json() as SharedSendEmailRequest
+    const parsed = await parseSendEmailRequest(request)
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: parsed.error },
+        { status: parsed.status }
+      )
+    }
+
     const env = getRequestContext().env
     const result = await sendEmailFromMailbox({
       db,
       env,
       emailId: email.id,
       fromAddress: email.address,
+      emailExpiresAt: email.expiresAt,
       ownerUserId: email.userId,
-      payload: body,
+      payload: parsed.payload,
     })
 
     if (!result.ok) {

@@ -141,6 +141,20 @@
       "when": 1796971265505,
       "tag": "0019_gray_cable",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796980194456,
+      "tag": "0020_daffy_peter_quill",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796980685135,
+      "tag": "0021_red_jean_grey",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,8 @@ import { Loader2, Reply } from "lucide-react"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
+import { AttachmentList } from "./attachment-list"
+import type { AttachmentMeta } from "@/lib/attachments"
 
 interface MessageDetail {
   id: string
@@ -16,6 +18,7 @@ interface MessageDetail {
   received_at?: number
   sent_at?: number
   type?: 'received' | 'sent'
+  attachments?: AttachmentMeta[]
 }
 
 interface SharedMessageDetailProps {
@@ -23,6 +26,7 @@ interface SharedMessageDetailProps {
   loading?: boolean
   canReply?: boolean
   onReply?: (payload: { to: string; subject: string; content: string }) => void
+  getAttachmentUrl?: (messageId: string, attachmentId: string) => string
   t: {
     messageContent: string
     selectMessage: string
@@ -44,6 +48,7 @@ export function SharedMessageDetail({
   loading = false,
   canReply = false,
   onReply,
+  getAttachmentUrl,
   t,
 }: SharedMessageDetailProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("html")
@@ -223,6 +228,13 @@ export function SharedMessageDetail({
           </p>
         </div>
       </div>
+
+      {getAttachmentUrl && (
+        <AttachmentList
+          attachments={message.attachments}
+          getDownloadUrl={(attachmentId) => getAttachmentUrl(message.id, attachmentId)}
+        />
+      )}
 
       {message.html && message.content && (
         <div className="border-b border-primary/20 p-2">

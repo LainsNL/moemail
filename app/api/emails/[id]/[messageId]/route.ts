@@ -3,6 +3,7 @@ import { createDb } from "@/lib/db"
 import { messages, emails } from "@/lib/schema"
 import { and, eq } from "drizzle-orm"
 import { getUserId } from "@/lib/apiKey"
+import { listMessageAttachmentsMeta } from "@/lib/attachments"
 export const runtime = "edge"
 
 export async function DELETE(
@@ -89,6 +90,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       )
     }
     
+    const messageAttachments = await listMessageAttachmentsMeta(db, message.id)
+
     return NextResponse.json({ 
       message: {
         id: message.id,
@@ -99,7 +102,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         html: message.html,
         received_at: message.receivedAt.getTime(),
         sent_at: message.sentAt.getTime(),
-        type: message.type as 'received' | 'sent'
+        type: message.type as 'received' | 'sent',
+        attachments: messageAttachments
       }
     })
   } catch (error) {

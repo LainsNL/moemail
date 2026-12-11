@@ -1,15 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
+import { useTheme } from "next-themes"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Send } from "lucide-react"
+import { Eye, Paperclip, Pencil, Send, X } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
+import { useConfig } from "@/hooks/use-config"
+import { formatOutgoingEmail, type EmailBodyFormat } from "@/lib/email-format"
+import {
+  ATTACHMENT_LIMITS,
+  formatAttachmentSize,
+  type AttachmentStoragePolicy,
+} from "@/lib/attachments"
 import {
   Tooltip,
   TooltipContent,
@@ -17,7 +25,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-export type EmailSendFormat = "text" | "html"
+export type { EmailBodyFormat as EmailSendFormat }
 
 interface SendDialogProps {
   emailId: string
@@ -31,6 +39,7 @@ interface SendDialogProps {
   initialContent?: string
   hideTrigger?: boolean
   disabled?: boolean
+  attachmentPolicy?: AttachmentStoragePolicy
 }
 
 export function SendDialog({
@@ -45,6 +54,7 @@ export function SendDialog({
   initialContent = "",
   hideTrigger = false,
   disabled = false,
+  attachmentPolicy: attachmentPolicyProp,
 }: SendDialogProps) {
   const t = useTranslations("emails.send")
   const tList = useTranslations("emails.list")
@@ -54,8 +64,56 @@ export function SendDialog({
   const [to, setTo] = useState(initialTo)
   const [subject, setSubject] = useState(initialSubject)
   const [content, setContent] = useState(initialContent)
-  const [format, setFormat] = useState<EmailSendFormat>("text")
+  const [format, setFormat] = useState<EmailBodyFormat>("text")
+  const [previewMode, setPreviewMode] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
+  const { resolvedTheme } = useTheme()
+  const { config } = useConfig(!attachmentPolicyProp)
+
+  // 生成与实际发送完全一致的 HTML 预览文档，避免与实际渲染效果出现偏差
+  const previewSrcDoc = useMemo(() => {
+    const { html } = formatOutgoingEmail(content, format)
+    const isDark = resolvedTheme === "dark"
+    return `<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_blank" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 14px;
+        line-height: 1.6;
+        color: ${isDark ? "#f4f4f5" : "#18181b"};
+        background: ${isDark ? "#18181b" : "#ffffff"};
+      }
+      body { padding: 12px; }
+      img { max-width: 100%; height: auto; }
+      a { color: #2563eb; }
+    </style>
+  </head>
+  <body>${html}</body>
+</html>`
+  }, [content, format, resolvedTheme])
+
+  const retentionMs =
+    attachmentPolicyProp?.retentionMs ??
+    config?.attachmentRetentionMs ??
+    ATTACHMENT_LIMITS.DEFAULT_RETENTION_MS
+  const maxStoredFileBytes =
+    attachmentPolicyProp?.maxStoredFileBytes ??
+    config?.attachmentMaxFileBytes ??
+    ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_FILE_BYTES
+  const maxStoredTotalBytes =
+    attachmentPolicyProp?.maxStoredTotalBytes ??
+    config?.attachmentMaxTotalBytes ??
+    ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_TOTAL_BYTES
+  const maxSendMb = Math.round(ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES / (1024 * 1024))
+  const maxFileMb = Number((maxStoredFileBytes / (1024 * 1024)).toFixed(2))
+  const maxTotalMb = Number((maxStoredTotalBytes / (1024 * 1024)).toFixed(2))
 
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : internalOpen
@@ -73,8 +131,44 @@ export function SendDialog({
       setTo(initialTo)
       setSubject(initialSubject)
       setContent(initialContent)
+      setPreviewMode(false)
+      setFiles([])
     }
   }, [open, initialTo, initialSubject, initialContent])
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || [])
+    e.target.value = ""
+    if (!selected.length) return
+
+    const combined = [...files, ...selected]
+    if (combined.length > ATTACHMENT_LIMITS.MAX_SEND_COUNT) {
+      toast({
+        title: tList("error"),
+        description: t("attachmentCountLimit", { max: ATTACHMENT_LIMITS.MAX_SEND_COUNT }),
+        variant: "destructive",
+      })
+      return
+    }
+
+    const totalSize = combined.reduce((sum, item) => sum + item.size, 0)
+    if (totalSize > ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES) {
+      toast({
+        title: tList("error"),
+        description: t("attachmentSizeLimit", {
+          max: Math.round(ATTACHMENT_LIMITS.MAX_SEND_TOTAL_BYTES / (1024 * 1024)),
+        }),
+        variant: "destructive",
+      })
+      return
+    }
+
+    setFiles(combined)
+  }
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, idx) => idx !== index))
+  }
 
   const handleSend = async () => {
     if (!to.trim() || !subject.trim() || !content.trim()) {
@@ -89,11 +183,28 @@ export function SendDialog({
     setLoading(true)
     try {
       const targetUrl = sendEndpoint || `/api/emails/${emailId}/send`
-      const response = await fetch(targetUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: to.trim(), subject: subject.trim(), content, format })
-      })
+      let response: Response
+
+      if (files.length > 0) {
+        const formData = new FormData()
+        formData.append("to", to.trim())
+        formData.append("subject", subject.trim())
+        formData.append("content", content)
+        formData.append("format", format)
+        for (const file of files) {
+          formData.append("files", file)
+        }
+        response = await fetch(targetUrl, {
+          method: "POST",
+          body: formData,
+        })
+      } else {
+        response = await fetch(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to: to.trim(), subject: subject.trim(), content, format })
+        })
+      }
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
@@ -113,6 +224,7 @@ export function SendDialog({
       setTo("")
       setSubject("")
       setContent("")
+      setFiles([])
 
       onSendSuccess?.()
     } catch {
@@ -150,7 +262,7 @@ export function SendDialog({
           </Tooltip>
         </TooltipProvider>
       )}
-      <DialogContent>
+      <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
         </DialogHeader>
@@ -169,30 +281,150 @@ export function SendDialog({
             placeholder={t("subjectPlaceholder")}
           />
           <div className="space-y-2">
-            <RadioGroup
-              value={format}
-              onValueChange={(value) => setFormat(value as EmailSendFormat)}
-              className="flex items-center gap-4"
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="text" id={`send-format-text-${emailId}`} />
-                <Label htmlFor={`send-format-text-${emailId}`} className="text-xs cursor-pointer">
-                  {t("formatText")}
-                </Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <RadioGroup
+                value={format}
+                onValueChange={(value) => setFormat(value as EmailBodyFormat)}
+                className="flex items-center gap-4"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="text" id={`send-format-text-${emailId}`} />
+                  <Label htmlFor={`send-format-text-${emailId}`} className="text-xs cursor-pointer">
+                    {t("formatText")}
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="html" id={`send-format-html-${emailId}`} />
+                  <Label htmlFor={`send-format-html-${emailId}`} className="text-xs cursor-pointer">
+                    {t("formatHtml")}
+                  </Label>
+                </div>
+              </RadioGroup>
+
+              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode(false)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${
+                    !previewMode
+                      ? "bg-background text-foreground shadow-sm font-medium"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Pencil className="h-3 w-3" />
+                  {t("editMode")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${
+                    previewMode
+                      ? "bg-background text-foreground shadow-sm font-medium"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Eye className="h-3 w-3" />
+                  {t("previewMode")}
+                </button>
               </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="html" id={`send-format-html-${emailId}`} />
-                <Label htmlFor={`send-format-html-${emailId}`} className="text-xs cursor-pointer">
-                  {t("formatHtml")}
-                </Label>
+            </div>
+
+            {previewMode ? (
+              <div className="rounded-md border border-border overflow-hidden bg-background">
+                <div className="px-3 py-2 border-b border-border bg-muted/30 text-xs space-y-1">
+                  <div className="font-medium truncate">{subject.trim() || t("noSubject")}</div>
+                  <div className="text-muted-foreground truncate">
+                    {t("from")}: {fromAddress} → {t("to")}: {to.trim() || "-"}
+                  </div>
+                </div>
+                {content.trim() ? (
+                  <iframe
+                    srcDoc={previewSrcDoc}
+                    sandbox=""
+                    title="Email Preview"
+                    className="w-full h-[168px] border-0 bg-transparent"
+                  />
+                ) : (
+                  <div className="h-[168px] flex items-center justify-center text-xs text-muted-foreground">
+                    {t("previewEmpty")}
+                  </div>
+                )}
               </div>
-            </RadioGroup>
-            <Textarea
-              value={content}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setContent(e.target.value)}
-              placeholder={format === "html" ? t("contentPlaceholderHtml") : t("contentPlaceholderText")}
-              rows={6}
-            />
+            ) : (
+              <Textarea
+                value={content}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setContent(e.target.value)}
+                placeholder={format === "html" ? t("contentPlaceholderHtml") : t("contentPlaceholderText")}
+                rows={6}
+              />
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={handleFileSelect}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading || files.length >= ATTACHMENT_LIMITS.MAX_SEND_COUNT}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                {t("addAttachment")}
+              </Button>
+              <span className="text-[11px] text-muted-foreground">
+                {retentionMs === 0 || maxStoredFileBytes === 0
+                  ? t("attachmentHintNoStore", {
+                      maxCount: ATTACHMENT_LIMITS.MAX_SEND_COUNT,
+                      maxSendMb,
+                    })
+                  : t("attachmentHint", {
+                      maxCount: ATTACHMENT_LIMITS.MAX_SEND_COUNT,
+                      maxSendMb,
+                      maxFileMb,
+                      maxTotalMb,
+                    })}
+              </span>
+            </div>
+
+            {files.length > 0 && (
+              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                {files.map((file, index) => (
+                  <div
+                    key={`${file.name}-${file.size}-${index}`}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-border bg-muted/40 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="truncate font-medium">{file.name}</span>
+                      <span className="text-muted-foreground shrink-0">
+                        ({formatAttachmentSize(file.size)})
+                      </span>
+                      {(retentionMs === 0 || file.size > maxStoredFileBytes) && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                          {t("sendOnlyBadge")}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeFile(index)}
+                      className="text-muted-foreground hover:text-destructive shrink-0"
+                      aria-label="Remove attachment"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex justify-end gap-2">

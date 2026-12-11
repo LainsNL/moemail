@@ -74,13 +74,23 @@
     "contentPlaceholderHtml": "輸入 HTML 原始碼",
     "formatText": "純文字（自動換行）",
     "formatHtml": "HTML 原始碼",
+    "editMode": "編輯",
+    "previewMode": "預覽",
+    "previewEmpty": "輸入內文後可在此預覽發送效果",
+    "noSubject": "(無主旨)",
     "send": "發送",
     "sending": "發送中...",
     "success": "郵件發送成功",
     "failed": "發送郵件失敗",
     "dailyLimitReached": "已達每日發送上限",
     "dailyLimit": "每日限額：{count}/{max}",
-    "dailyLimitUnit": "封/天"
+    "dailyLimitUnit": "封/天",
+    "addAttachment": "新增附件",
+    "attachmentHint": "單封限 {maxCount} 個 / {maxSendMb} MB；單個 ≤ {maxFileMb} MB（單封 ≤ {maxTotalMb} MB）自動存檔",
+    "attachmentHintNoStore": "單封限 {maxCount} 個 / {maxSendMb} MB；目前已關閉附件存檔（僅發送）",
+    "attachmentCountLimit": "單封郵件最多只能新增 {max} 個附件",
+    "attachmentSizeLimit": "附件總大小不能超過 {max} MB",
+    "sendOnlyBadge": "僅發送不存檔"
   },
   "messageView": {
     "loading": "載入郵件詳情...",
@@ -93,6 +103,13 @@
     "htmlFormat": "HTML 格式",
     "textFormat": "純文字格式",
     "reply": "回覆"
+  },
+  "attachments": {
+    "title": "附件 ({count})",
+    "download": "下載",
+    "expired": "已過期",
+    "notStored": "未存檔",
+    "expiresAt": "保留至 {time}"
   },
   "share": {
     "title": "分享郵箱",

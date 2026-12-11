@@ -1,6 +1,13 @@
 import { createDb } from "@/lib/db"
 import { emailShares, messageShares, messages, emails } from "@/lib/schema"
 import { checkSendPermission } from "@/lib/send-permissions"
+import {
+  getAttachmentPolicy,
+  listMessageAttachmentsMeta,
+  type AttachmentMeta,
+  type AttachmentStoragePolicy,
+} from "@/lib/attachments"
+import { getRequestContext } from "@cloudflare/next-on-pages"
 import { eq, desc, and, or, ne, isNull, sql } from "drizzle-orm"
 
 export interface SharedPermissions {
@@ -16,6 +23,7 @@ export interface SharedEmail {
   permissions: SharedPermissions
   canSend: boolean
   sendDisabledReason?: string
+  attachmentPolicy?: AttachmentStoragePolicy
 }
 
 export interface SharedMessage {
@@ -28,6 +36,7 @@ export interface SharedMessage {
   received_at?: Date
   sent_at?: Date
   type?: string
+  attachments?: AttachmentMeta[]
   expiresAt?: Date
   emailAddress?: string
   emailExpiresAt?: Date
@@ -114,7 +123,12 @@ export async function getSharedEmail(token: string): Promise<SharedEmail | null>
     }
 
     const { share, email } = validation
-    const sendCap = await resolveSharedSendCapability(share.allowSend, email.userId)
+    const [sendCap, attachmentPolicy] = await Promise.all([
+      resolveSharedSendCapability(share.allowSend, email.userId),
+      share.allowSend
+        ? getAttachmentPolicy(getRequestContext().env.SITE_CONFIG)
+        : Promise.resolve(undefined),
+    ])
 
     return {
       id: email.id,
@@ -127,6 +141,7 @@ export async function getSharedEmail(token: string): Promise<SharedEmail | null>
       },
       canSend: sendCap.canSend,
       sendDisabledReason: sendCap.sendDisabledReason,
+      attachmentPolicy,
     }
   } catch (error) {
     console.error("Failed to fetch shared email:", error)
@@ -227,6 +242,8 @@ export async function getSharedMessage(token: string): Promise<SharedMessage | n
       where: eq(emails.id, message.emailId)
     })
 
+    const messageAttachments = await listMessageAttachmentsMeta(db, message.id)
+
     return {
       id: message.id,
       from_address: message.fromAddress ?? undefined,
@@ -236,6 +253,7 @@ export async function getSharedMessage(token: string): Promise<SharedMessage | n
       html: message.html ?? undefined,
       received_at: message.receivedAt,
       sent_at: message.sentAt,
+      attachments: messageAttachments,
       expiresAt: share.expiresAt ?? undefined,
       emailAddress: email?.address,
       emailExpiresAt: email?.expiresAt,

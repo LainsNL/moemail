@@ -4,16 +4,9 @@ import { createDb } from "@/lib/db"
 import { emails } from "@/lib/schema"
 import { eq } from "drizzle-orm"
 import { getRequestContext } from "@cloudflare/next-on-pages"
-import { sendEmailFromMailbox, type EmailBodyFormat } from "@/lib/email-send"
+import { parseSendEmailRequest, sendEmailFromMailbox } from "@/lib/email-send"
 
 export const runtime = "edge"
-
-interface SendEmailRequest {
-  to: string
-  subject: string
-  content: string
-  format?: EmailBodyFormat
-}
 
 export async function POST(
   request: Request,
@@ -49,15 +42,23 @@ export async function POST(
       )
     }
 
-    const body = await request.json() as SendEmailRequest
+    const parsed = await parseSendEmailRequest(request)
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: parsed.error },
+        { status: parsed.status }
+      )
+    }
+
     const env = getRequestContext().env
     const result = await sendEmailFromMailbox({
       db,
       env,
       emailId: email.id,
       fromAddress: email.address,
+      emailExpiresAt: email.expiresAt,
       ownerUserId: userId,
-      payload: body,
+      payload: parsed.payload,
     })
 
     if (!result.ok) {

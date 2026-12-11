@@ -4,6 +4,12 @@ import { EMAIL_CONFIG } from "@/config"
 import { checkPermission, getUserRole } from "@/lib/auth"
 import { getUserId } from "@/lib/apiKey"
 import { getDomainConfig, parseDomainList, resolveDomainsForRole } from "@/lib/domains"
+import {
+  ATTACHMENT_LIMITS,
+  ATTACHMENT_RETENTION_VALUES,
+  getAttachmentPolicy,
+  normalizeStoredByteLimit,
+} from "@/lib/attachments"
 
 export const runtime = "edge"
 
@@ -20,6 +26,7 @@ export async function GET() {
     domainConfig,
     adminContact,
     maxEmails,
+    attachmentPolicy,
     turnstileEnabled,
     turnstileSiteKey,
     turnstileSecretKey
@@ -28,6 +35,7 @@ export async function GET() {
     getDomainConfig(env.SITE_CONFIG),
     env.SITE_CONFIG.get("ADMIN_CONTACT"),
     env.SITE_CONFIG.get("MAX_EMAILS"),
+    getAttachmentPolicy(env.SITE_CONFIG),
     env.SITE_CONFIG.get("TURNSTILE_ENABLED"),
     env.SITE_CONFIG.get("TURNSTILE_SITE_KEY"),
     env.SITE_CONFIG.get("TURNSTILE_SECRET_KEY")
@@ -44,6 +52,9 @@ export async function GET() {
     emailDomains: visibleDomains.join(","),
     adminContact: adminContact || "",
     maxEmails: maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString(),
+    attachmentRetentionMs: attachmentPolicy.retentionMs,
+    attachmentMaxFileBytes: attachmentPolicy.maxStoredFileBytes,
+    attachmentMaxTotalBytes: attachmentPolicy.maxStoredTotalBytes,
     roleDomainsConfig: canManageConfig ? {
       defaultDomains: domainConfig.defaultDomains.join(","),
       roleDomains: {
@@ -76,6 +87,9 @@ export async function POST(request: Request) {
     roleDomains,
     adminContact,
     maxEmails,
+    attachmentRetentionMs,
+    attachmentMaxFileBytes,
+    attachmentMaxTotalBytes,
     turnstile
   } = await request.json() as { 
     defaultRole: Exclude<Role, typeof ROLES.EMPEROR>,
@@ -88,6 +102,9 @@ export async function POST(request: Request) {
     },
     adminContact: string,
     maxEmails: string,
+    attachmentRetentionMs?: number,
+    attachmentMaxFileBytes?: number,
+    attachmentMaxTotalBytes?: number,
     turnstile?: {
       enabled: boolean,
       siteKey: string,
@@ -132,6 +149,35 @@ export async function POST(request: Request) {
           civilian: parseDomainList(roleDomains.civilian),
         })
       )
+    )
+  }
+
+  if (
+    attachmentRetentionMs !== undefined &&
+    ATTACHMENT_RETENTION_VALUES.includes(
+      attachmentRetentionMs as (typeof ATTACHMENT_RETENTION_VALUES)[number]
+    )
+  ) {
+    kvWrites.push(
+      env.SITE_CONFIG.put("ATTACHMENT_RETENTION_MS", String(attachmentRetentionMs))
+    )
+  }
+
+  if (attachmentMaxFileBytes !== undefined || attachmentMaxTotalBytes !== undefined) {
+    const normalizedFile = normalizeStoredByteLimit(
+      attachmentMaxFileBytes,
+      ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_FILE_BYTES
+    )
+    const normalizedTotal = Math.max(
+      normalizedFile,
+      normalizeStoredByteLimit(
+        attachmentMaxTotalBytes,
+        ATTACHMENT_LIMITS.DEFAULT_MAX_STORED_TOTAL_BYTES
+      )
+    )
+    kvWrites.push(
+      env.SITE_CONFIG.put("ATTACHMENT_MAX_FILE_BYTES", String(normalizedFile)),
+      env.SITE_CONFIG.put("ATTACHMENT_MAX_TOTAL_BYTES", String(normalizedTotal))
     )
   }
 

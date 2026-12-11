@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl"
 import { BrandHeader } from "@/components/ui/brand-header"
 import { FloatingLanguageSwitcher } from "@/components/layout/floating-language-switcher"
 import { SharedMessageDetail } from "@/components/emails/shared-message-detail"
+import type { AttachmentMeta } from "@/lib/attachments"
 
 interface MessageDetail {
   id: string
@@ -14,6 +15,7 @@ interface MessageDetail {
   html?: string
   received_at?: Date
   sent_at?: Date
+  attachments?: AttachmentMeta[]
   expiresAt?: Date
   emailAddress?: string
   emailExpiresAt?: Date
@@ -21,9 +23,10 @@ interface MessageDetail {
 
 interface SharedMessagePageClientProps {
   message: MessageDetail
+  token?: string
 }
 
-export function SharedMessagePageClient({ message }: SharedMessagePageClientProps) {
+export function SharedMessagePageClient({ message, token }: SharedMessagePageClientProps) {
   const t = useTranslations("emails")
   const tShared = useTranslations("emails.shared")
 
@@ -49,6 +52,12 @@ export function SharedMessagePageClient({ message }: SharedMessagePageClientProp
                 sent_at: message.sent_at ? new Date(message.sent_at).getTime() : undefined
               }}
               loading={false}
+              getAttachmentUrl={
+                token
+                  ? (_messageId, attachmentId) =>
+                      `/api/shared/message/${token}/attachments/${attachmentId}`
+                  : undefined
+              }
               t={{
                 messageContent: t("layout.messageContent"),
                 selectMessage: t("layout.selectMessage"),

@@ -74,13 +74,23 @@
     "contentPlaceholderHtml": "Raw HTML content",
     "formatText": "Plain Text (Auto Newline)",
     "formatHtml": "HTML Source",
+    "editMode": "Edit",
+    "previewMode": "Preview",
+    "previewEmpty": "Enter content to preview the outgoing email",
+    "noSubject": "(No Subject)",
     "send": "Send",
     "sending": "Sending...",
     "success": "Email sent successfully",
     "failed": "Failed to send email",
     "dailyLimitReached": "Daily sending limit reached",
     "dailyLimit": "Daily Limit: {count}/{max}",
-    "dailyLimitUnit": "emails/day"
+    "dailyLimitUnit": "emails/day",
+    "addAttachment": "Add Attachment",
+    "attachmentHint": "Up to {maxCount} files / {maxSendMb} MB; ≤ {maxFileMb} MB each (≤ {maxTotalMb} MB total) archived",
+    "attachmentHintNoStore": "Up to {maxCount} files / {maxSendMb} MB (send-only, archiving disabled)",
+    "attachmentCountLimit": "Up to {max} attachments per email",
+    "attachmentSizeLimit": "Total attachment size cannot exceed {max} MB",
+    "sendOnlyBadge": "Send only"
   },
   "messageView": {
     "loading": "Loading message details...",
@@ -93,6 +103,13 @@
     "htmlFormat": "HTML Format",
     "textFormat": "Plain Text Format",
     "reply": "Reply"
+  },
+  "attachments": {
+    "title": "Attachments ({count})",
+    "download": "Download",
+    "expired": "Expired",
+    "notStored": "Not stored",
+    "expiresAt": "Kept until {time}"
   },
   "share": {
     "title": "Share Mailbox",

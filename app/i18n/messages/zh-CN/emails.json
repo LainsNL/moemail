@@ -74,13 +74,23 @@
     "contentPlaceholderHtml": "输入 HTML 源码",
     "formatText": "纯文本（自动换行）",
     "formatHtml": "HTML 源码",
+    "editMode": "编辑",
+    "previewMode": "预览",
+    "previewEmpty": "输入正文后可在此预览发送效果",
+    "noSubject": "(无主题)",
     "send": "发送",
     "sending": "发送中...",
     "success": "邮件发送成功",
     "failed": "发送邮件失败",
     "dailyLimitReached": "已达每日发送上限",
     "dailyLimit": "每日限额：{count}/{max}",
-    "dailyLimitUnit": "封/天"
+    "dailyLimitUnit": "封/天",
+    "addAttachment": "添加附件",
+    "attachmentHint": "单封限 {maxCount} 个 / {maxSendMb} MB；单个 ≤ {maxFileMb} MB（单封 ≤ {maxTotalMb} MB）自动存档",
+    "attachmentHintNoStore": "单封限 {maxCount} 个 / {maxSendMb} MB；当前已关闭附件存档（仅发送）",
+    "attachmentCountLimit": "单封邮件最多只能添加 {max} 个附件",
+    "attachmentSizeLimit": "附件总大小不能超过 {max} MB",
+    "sendOnlyBadge": "仅发送不存档"
   },
   "messageView": {
     "loading": "加载邮件详情...",
@@ -93,6 +103,13 @@
     "htmlFormat": "HTML 格式",
     "textFormat": "纯文本格式",
     "reply": "回复"
+  },
+  "attachments": {
+    "title": "附件 ({count})",
+    "download": "下载",
+    "expired": "已过期",
+    "notStored": "未存档",
+    "expiresAt": "保留至 {time}"
   },
   "share": {
     "title": "分享邮箱",
