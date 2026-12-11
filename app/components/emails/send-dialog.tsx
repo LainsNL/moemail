@@ -23,7 +23,12 @@ import {
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { useConfig } from "@/hooks/use-config"
-import { formatOutgoingEmail, type EmailBodyFormat } from "@/lib/email-format"
+import {
+  formatOutgoingEmail,
+  MAX_RECIPIENTS_PER_EMAIL,
+  parseRecipientList,
+  type EmailBodyFormat,
+} from "@/lib/email-format"
 import {
   ATTACHMENT_LIMITS,
   formatAttachmentSize,
@@ -73,6 +78,9 @@ export function SendDialog({
   const [internalOpen, setInternalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [to, setTo] = useState(initialTo)
+  const [cc, setCc] = useState("")
+  const [bcc, setBcc] = useState("")
+  const [showCcBcc, setShowCcBcc] = useState(false)
   const [subject, setSubject] = useState(initialSubject)
   const [content, setContent] = useState(initialContent)
   const [format, setFormat] = useState<EmailBodyFormat>("markdown")
@@ -82,6 +90,23 @@ export function SendDialog({
   const { toast } = useToast()
   const { resolvedTheme } = useTheme()
   const { config } = useConfig(!attachmentPolicyProp)
+
+  // 实时解析收件人、抄送与密送列表，用于格式提示和人数上限校验
+  const recipientSummary = useMemo(() => {
+    const toParsed = parseRecipientList(to)
+    const ccParsed = parseRecipientList(cc)
+    const bccParsed = parseRecipientList(bcc)
+    return {
+      toValid: toParsed.valid,
+      totalRecipients:
+        toParsed.valid.length + ccParsed.valid.length + bccParsed.valid.length,
+      invalidEmails: [
+        ...toParsed.invalid,
+        ...ccParsed.invalid,
+        ...bccParsed.invalid,
+      ],
+    }
+  }, [to, cc, bcc])
 
   // 生成与实际发送完全一致的 HTML 预览文档
   const previewSrcDoc = useMemo(() => {
@@ -140,6 +165,9 @@ export function SendDialog({
   useEffect(() => {
     if (open) {
       setTo(initialTo)
+      setCc("")
+      setBcc("")
+      setShowCcBcc(false)
       setSubject(initialSubject)
       setContent(initialContent)
       setFiles([])
@@ -206,7 +234,36 @@ export function SendDialog({
     if (!to.trim() || !subject.trim() || !content.trim()) {
       toast({
         title: tList("error"),
-        description: t("toPlaceholder") + ", " + t("subjectPlaceholder") + ", " + t("contentPlaceholderText"),
+        description: t("multiToPlaceholder") + ", " + t("subjectPlaceholder") + ", " + t("contentPlaceholderText"),
+        variant: "destructive"
+      })
+      return
+    }
+
+    if (recipientSummary.invalidEmails.length > 0) {
+      toast({
+        title: tList("error"),
+        description: t("invalidRecipientsError", {
+          emails: recipientSummary.invalidEmails.join(", "),
+        }),
+        variant: "destructive"
+      })
+      return
+    }
+
+    if (recipientSummary.toValid.length === 0) {
+      toast({
+        title: tList("error"),
+        description: t("multiToPlaceholder") + ", " + t("subjectPlaceholder") + ", " + t("contentPlaceholderText"),
+        variant: "destructive"
+      })
+      return
+    }
+
+    if (recipientSummary.totalRecipients > MAX_RECIPIENTS_PER_EMAIL) {
+      toast({
+        title: tList("error"),
+        description: t("recipientLimitError", { max: MAX_RECIPIENTS_PER_EMAIL }),
         variant: "destructive"
       })
       return
@@ -220,6 +277,8 @@ export function SendDialog({
       if (files.length > 0) {
         const formData = new FormData()
         formData.append("to", to.trim())
+        if (cc.trim()) formData.append("cc", cc.trim())
+        if (bcc.trim()) formData.append("bcc", bcc.trim())
         formData.append("subject", subject.trim())
         formData.append("content", content)
         formData.append("format", format)
@@ -234,7 +293,14 @@ export function SendDialog({
         response = await fetch(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ to: to.trim(), subject: subject.trim(), content, format })
+          body: JSON.stringify({
+            to: to.trim(),
+            ...(cc.trim() ? { cc: cc.trim() } : {}),
+            ...(bcc.trim() ? { bcc: bcc.trim() } : {}),
+            subject: subject.trim(),
+            content,
+            format,
+          })
         })
       }
 
@@ -254,6 +320,9 @@ export function SendDialog({
       })
       setOpen(false)
       setTo("")
+      setCc("")
+      setBcc("")
+      setShowCcBcc(false)
       setSubject("")
       setContent("")
       setFiles([])
@@ -306,21 +375,71 @@ export function SendDialog({
           <DialogTitle>{t("title")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
-          <div className="text-sm text-muted-foreground">
-            {t("from")}: {fromAddress}
-          </div>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {t("from")}: {fromAddress}
+              </span>
+              <div className="flex items-center gap-3">
+                {recipientSummary.totalRecipients > 0 && (
+                  <span
+                    className={
+                      recipientSummary.totalRecipients > MAX_RECIPIENTS_PER_EMAIL
+                        ? "text-destructive font-medium"
+                        : ""
+                    }
+                  >
+                    {t("recipientCountHint", {
+                      count: recipientSummary.totalRecipients,
+                      max: MAX_RECIPIENTS_PER_EMAIL,
+                    })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCcBcc((prev) => !prev)}
+                  className="text-primary hover:underline cursor-pointer"
+                >
+                  {showCcBcc ? t("hideCcBcc") : t("addCcBcc")}
+                </button>
+              </div>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <Input
-              value={to}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTo(e.target.value)}
-              placeholder={t("toPlaceholder")}
-            />
-            <Input
-              value={subject}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
-              placeholder={t("subjectPlaceholder")}
-            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <Input
+                value={to}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTo(e.target.value)}
+                placeholder={t("multiToPlaceholder")}
+              />
+              <Input
+                value={subject}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
+                placeholder={t("subjectPlaceholder")}
+              />
+            </div>
+
+            {showCcBcc && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <Input
+                  value={cc}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCc(e.target.value)}
+                  placeholder={t("ccPlaceholder")}
+                />
+                <Input
+                  value={bcc}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setBcc(e.target.value)}
+                  placeholder={t("bccPlaceholder")}
+                />
+              </div>
+            )}
+
+            {recipientSummary.invalidEmails.length > 0 && (
+              <p className="text-xs text-destructive">
+                {t("invalidRecipientsError", {
+                  emails: recipientSummary.invalidEmails.join(", "),
+                })}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

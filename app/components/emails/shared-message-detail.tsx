@@ -181,7 +181,10 @@ export function SharedMessageDetail({
     )
   }
 
-  const replyTarget = message.type === 'sent' ? message.to_address : message.from_address
+  const rawReplyTarget = message.type === 'sent' ? message.to_address : message.from_address
+  const replyTarget = message.type === 'sent' && rawReplyTarget
+    ? rawReplyTarget.split(" | ")[0]
+    : rawReplyTarget
   const handleReplyClick = () => {
     if (!onReply || !replyTarget) return
     const nextSubject = /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`

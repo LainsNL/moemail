@@ -3,6 +3,7 @@ import { userRoles, roles, messages, emails } from "@/lib/schema"
 import { eq, and, gte } from "drizzle-orm"
 import { getRequestContext } from "@cloudflare/next-on-pages"
 import { EMAIL_CONFIG } from "@/config"
+import { countRecipientsInAddressField } from "./email-format"
 
 export interface SendPermissionResult {
   canSend: boolean
@@ -45,7 +46,7 @@ export async function checkSendPermission(
     today.setHours(0, 0, 0, 0)
     
     const sentToday = await db
-      .select()
+      .select({ toAddress: messages.toAddress })
       .from(messages)
       .innerJoin(emails, eq(messages.emailId, emails.id))
       .where(
@@ -56,9 +57,13 @@ export async function checkSendPermission(
         )
       )
 
-    const remainingEmails = Math.max(0, userDailyLimit - sentToday.length)
+    const sentCountToday = sentToday.reduce(
+      (sum, row) => sum + countRecipientsInAddressField(row.toAddress),
+      0
+    )
+    const remainingEmails = Math.max(0, userDailyLimit - sentCountToday)
     
-    if (sentToday.length >= userDailyLimit) {
+    if (sentCountToday >= userDailyLimit) {
       return {
         canSend: false,
         error: `您今天已达到发件限制 (${userDailyLimit} 封)，请明天再试`,

@@ -11,6 +11,8 @@ import {
 import {
   escapeHtml,
   formatOutgoingEmail,
+  MAX_RECIPIENTS_PER_EMAIL,
+  parseRecipientList,
   plainTextToHtml,
   stripHtmlToText,
   type EmailBodyFormat,
@@ -19,20 +21,22 @@ import {
 export {
   escapeHtml,
   formatOutgoingEmail,
+  MAX_RECIPIENTS_PER_EMAIL,
+  parseRecipientList,
   plainTextToHtml,
   stripHtmlToText,
   type EmailBodyFormat,
 }
 
 export interface SendEmailPayload {
-  to: string
+  to: string | string[]
+  cc?: string | string[]
+  bcc?: string | string[]
   subject: string
   content: string
   format?: EmailBodyFormat
   attachments?: AttachmentToArchive[]
 }
-
-const EMAIL_ADDRESS_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function normalizeBodyFormat(raw?: string): EmailBodyFormat {
   if (raw === "html" || raw === "markdown") return raw
@@ -50,6 +54,8 @@ export async function parseSendEmailRequest(
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData()
     const to = String(formData.get("to") ?? "")
+    const cc = String(formData.get("cc") ?? "")
+    const bcc = String(formData.get("bcc") ?? "")
     const subject = String(formData.get("subject") ?? "")
     const content = String(formData.get("content") ?? "")
     const format = normalizeBodyFormat(String(formData.get("format") ?? "text"))
@@ -90,6 +96,8 @@ export async function parseSendEmailRequest(
       ok: true,
       payload: {
         to,
+        cc,
+        bcc,
         subject,
         content,
         format,
@@ -145,6 +153,8 @@ export async function parseSendEmailRequest(
     ok: true,
     payload: {
       to: jsonBody.to,
+      cc: jsonBody.cc,
+      bcc: jsonBody.bcc,
       subject: jsonBody.subject,
       content: jsonBody.content,
       format: jsonBody.format,
@@ -154,7 +164,9 @@ export async function parseSendEmailRequest(
 }
 
 async function sendWithResend(params: {
-  to: string
+  to: string[]
+  cc?: string[]
+  bcc?: string[]
   subject: string
   html: string
   text: string
@@ -164,10 +176,17 @@ async function sendWithResend(params: {
 }) {
   const payload: Record<string, unknown> = {
     from: params.fromEmail,
-    to: [params.to],
+    to: params.to,
     subject: params.subject,
     html: params.html,
     text: params.text,
+  }
+
+  if (params.cc && params.cc.length > 0) {
+    payload.cc = params.cc
+  }
+  if (params.bcc && params.bcc.length > 0) {
+    payload.bcc = params.bcc
   }
 
   if (params.attachments && params.attachments.length > 0) {
@@ -212,12 +231,21 @@ export async function sendEmailFromMailbox(params: {
   remainingEmails?: number
 }> {
   const { db, env, emailId, fromAddress, emailExpiresAt, ownerUserId, payload } = params
-  const to = payload.to?.trim() || ""
+  const toParsed = parseRecipientList(payload.to)
+  const ccParsed = parseRecipientList(payload.cc)
+  const bccParsed = parseRecipientList(payload.bcc)
   const subject = payload.subject?.trim() || ""
   const content = payload.content || ""
   const format = normalizeBodyFormat(payload.format)
 
-  if (!to || !subject || !content.trim()) {
+  if (toParsed.valid.length === 0 || !subject || !content.trim()) {
+    if (toParsed.invalid.length > 0) {
+      return {
+        ok: false,
+        status: 400,
+        error: `收件人邮箱格式不正确: ${toParsed.invalid.join(", ")}`,
+      }
+    }
     return {
       ok: false,
       status: 400,
@@ -225,11 +253,21 @@ export async function sendEmailFromMailbox(params: {
     }
   }
 
-  if (!EMAIL_ADDRESS_REGEX.test(to)) {
+  const allInvalid = [...toParsed.invalid, ...ccParsed.invalid, ...bccParsed.invalid]
+  if (allInvalid.length > 0) {
     return {
       ok: false,
       status: 400,
-      error: "收件人邮箱格式不正确",
+      error: `邮箱格式不正确: ${allInvalid.join(", ")}`,
+    }
+  }
+
+  const totalRecipients = toParsed.valid.length + ccParsed.valid.length + bccParsed.valid.length
+  if (totalRecipients > MAX_RECIPIENTS_PER_EMAIL) {
+    return {
+      ok: false,
+      status: 400,
+      error: `单封邮件最多同时发送给 ${MAX_RECIPIENTS_PER_EMAIL} 位收件人`,
     }
   }
 
@@ -239,6 +277,17 @@ export async function sendEmailFromMailbox(params: {
       ok: false,
       status: 403,
       error: permissionResult.error || "没有发件权限",
+    }
+  }
+
+  if (
+    permissionResult.remainingEmails !== undefined &&
+    totalRecipients > permissionResult.remainingEmails
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: `本次共 ${totalRecipients} 位收件人，超出今日剩余发件额度 (${permissionResult.remainingEmails})`,
     }
   }
 
@@ -258,7 +307,9 @@ export async function sendEmailFromMailbox(params: {
   const { html, text } = formatOutgoingEmail(content, format)
 
   await sendWithResend({
-    to,
+    to: toParsed.valid,
+    cc: ccParsed.valid,
+    bcc: bccParsed.valid,
     subject,
     html,
     text,
@@ -267,12 +318,18 @@ export async function sendEmailFromMailbox(params: {
     attachments: payload.attachments,
   })
 
+  const addressParts = [
+    toParsed.valid.join(", "),
+    ccParsed.valid.length > 0 ? `CC: ${ccParsed.valid.join(", ")}` : "",
+    bccParsed.valid.length > 0 ? `BCC: ${bccParsed.valid.join(", ")}` : "",
+  ].filter(Boolean)
+
   const [savedMessage] = await db
     .insert(messages)
     .values({
       emailId,
       fromAddress,
-      toAddress: to,
+      toAddress: addressParts.join(" | "),
       subject,
       content: text,
       type: "sent",
@@ -295,10 +352,10 @@ export async function sendEmailFromMailbox(params: {
     }
   }
 
-  // 成功发送后同步扣减本次返回给前端的剩余额度
+  // 按实际收件人个数同步扣减本次返回给前端的剩余额度
   const remainingEmails =
     permissionResult.remainingEmails !== undefined
-      ? Math.max(0, permissionResult.remainingEmails - 1)
+      ? Math.max(0, permissionResult.remainingEmails - totalRecipients)
       : undefined
 
   return {

@@ -1,5 +1,53 @@
 export type EmailBodyFormat = "text" | "markdown" | "html"
 
+// 单封邮件允许的最大收件人总数（含 To / CC / BCC，低于 Resend 50 人上限并防止群发滥用）
+export const MAX_RECIPIENTS_PER_EMAIL = 20
+
+const EMAIL_ADDRESS_REGEX = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/
+
+/**
+ * 解析逗号/分号/空白分隔的收件人列表，去重并区分合法与非法地址
+ */
+export function parseRecipientList(input?: string | string[] | null): {
+  valid: string[]
+  invalid: string[]
+} {
+  if (!input) return { valid: [], invalid: [] }
+
+  const rawParts = Array.isArray(input)
+    ? input.flatMap((item) => String(item).split(/[,，;；\s]+/))
+    : String(input).split(/[,，;；\s]+/)
+
+  const seen = new Set<string>()
+  const valid: string[] = []
+  const invalid: string[] = []
+
+  for (const part of rawParts) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const lower = trimmed.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+
+    if (EMAIL_ADDRESS_REGEX.test(trimmed)) {
+      valid.push(trimmed)
+    } else {
+      invalid.push(trimmed)
+    }
+  }
+
+  return { valid, invalid }
+}
+
+/**
+ * 从已存 messages.toAddress 文本中统计实际发送的收件人总数（至少计 1）
+ */
+export function countRecipientsInAddressField(toAddress?: string | null): number {
+  if (!toAddress) return 1
+  const matches = toAddress.match(/[^\s,;|()<>]+@[^\s,;|()<>]+/g)
+  return matches && matches.length > 0 ? matches.length : 1
+}
+
 /**
  * 转义 HTML 特殊字符，避免纯文本中的尖括号等符号被解析或吞掉
  */

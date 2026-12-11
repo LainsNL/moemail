@@ -212,7 +212,10 @@ export function MessageView({ emailId, messageId, messageType = 'received', canR
 
   if (!message) return null
 
-  const replyTarget = messageType === 'sent' ? message.to_address : message.from_address
+  const rawReplyTarget = messageType === 'sent' ? message.to_address : message.from_address
+  const replyTarget = messageType === 'sent' && rawReplyTarget
+    ? rawReplyTarget.split(" | ")[0]
+    : rawReplyTarget
   const handleReplyClick = () => {
     if (!onReply || !replyTarget) return
     const nextSubject = /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`
