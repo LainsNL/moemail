@@ -1,11 +1,12 @@
 "use client"
 
-import { Mail, Calendar, RefreshCw } from "lucide-react"
+import { Mail, Calendar, RefreshCw, Search, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useThrottle } from "@/hooks/use-throttle"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 
-interface Message {
+export interface SharedListMessage {
   id: string
   from_address?: string
   to_address?: string
@@ -15,11 +16,15 @@ interface Message {
 }
 
 interface SharedMessageListProps {
-  messages: Message[]
+  messages: SharedListMessage[]
   selectedMessageId?: string | null
   onMessageSelect: (messageId: string) => void
   onLoadMore?: () => void
   onRefresh?: () => void
+  onDeleteMessage?: (message: SharedListMessage) => void
+  allowDelete?: boolean
+  searchValue?: string
+  onSearchChange?: (value: string) => void
   loading?: boolean
   loadingMore?: boolean
   refreshing?: boolean
@@ -31,6 +36,7 @@ interface SharedMessageListProps {
     messageCount: string
     loading: string
     loadingMore: string
+    searchPlaceholder: string
   }
 }
 
@@ -40,6 +46,10 @@ export function SharedMessageList({
   onMessageSelect,
   onLoadMore,
   onRefresh,
+  onDeleteMessage,
+  allowDelete = false,
+  searchValue = "",
+  onSearchChange,
   loading = false,
   loadingMore = false,
   refreshing = false,
@@ -76,6 +86,30 @@ export function SharedMessageList({
         </span>
       </div>
 
+      {onSearchChange && (
+        <div className="px-2 pt-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={searchValue}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {searchValue && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 overflow-auto" onScroll={handleScroll}>
         {loading ? (
           <div className="p-4 text-center text-sm text-gray-500">
@@ -89,12 +123,12 @@ export function SharedMessageList({
                 key={message.id}
                 onClick={() => onMessageSelect(message.id)}
                 className={cn(
-                  "p-3 hover:bg-primary/5 cursor-pointer",
+                  "p-3 hover:bg-primary/5 cursor-pointer group",
                   selectedMessageId === message.id && "bg-primary/10"
                 )}
               >
                 <div className="flex items-start gap-3">
-                  <Mail className="w-4 h-4 text-primary/60 mt-1" />
+                  <Mail className="w-4 h-4 text-primary/60 mt-1 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-sm truncate">
                       {message.subject}
@@ -103,7 +137,7 @@ export function SharedMessageList({
                       <span className="truncate">
                         {message.from_address || message.to_address || ""}
                       </span>
-                      <span className="flex items-center gap-1">
+                      <span className="flex items-center gap-1 shrink-0">
                         <Calendar className="w-3 h-3" />
                         {new Date(
                           message.received_at || message.sent_at || 0
@@ -111,6 +145,19 @@ export function SharedMessageList({
                       </span>
                     </div>
                   </div>
+                  {allowDelete && onDeleteMessage && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 shrink-0"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onDeleteMessage(message)
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

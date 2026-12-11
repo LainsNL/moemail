@@ -1,57 +1,40 @@
-import { createDb } from "@/lib/db"
-import { emailShares } from "@/lib/schema"
-import { eq } from "drizzle-orm"
 import { NextResponse } from "next/server"
+import { resolveSharedSendCapability, validateEmailShareToken } from "@/lib/shared-data"
 
 export const runtime = "edge"
 
-// 通过分享token获取邮箱信息
+// 通过分享token获取邮箱信息及可用权限
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params
-  const db = createDb()
 
   try {
-    // 查找分享记录
-    const share = await db.query.emailShares.findFirst({
-      where: eq(emailShares.token, token),
-      with: {
-        email: true
-      }
-    })
-
-    if (!share) {
+    const validation = await validateEmailShareToken(token)
+    if (!validation.ok) {
       return NextResponse.json(
-        { error: "Share link not found or expired" },
-        { status: 404 }
+        { error: validation.error },
+        { status: validation.status }
       )
     }
 
-    // 检查分享是否过期
-    if (share.expiresAt && share.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: "Share link has expired" },
-        { status: 410 }
-      )
-    }
-
-    // 检查邮箱是否过期
-    if (share.email.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: "Email has expired" },
-        { status: 410 }
-      )
-    }
+    const { share, email } = validation
+    const sendCap = await resolveSharedSendCapability(share.allowSend, email.userId)
 
     return NextResponse.json({
       email: {
-        id: share.email.id,
-        address: share.email.address,
-        createdAt: share.email.createdAt,
-        expiresAt: share.email.expiresAt
-      }
+        id: email.id,
+        address: email.address,
+        createdAt: email.createdAt,
+        expiresAt: email.expiresAt,
+      },
+      permissions: {
+        allowSend: share.allowSend,
+        allowDelete: share.allowDelete,
+      },
+      canSend: sendCap.canSend,
+      sendDisabledReason: sendCap.sendDisabledReason,
     })
   } catch (error) {
     console.error("Failed to fetch shared email:", error)
@@ -61,4 +44,3 @@ export async function GET(
     )
   }
 }
-

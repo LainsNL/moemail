@@ -64,13 +64,14 @@ export async function assignRoleToUser(db: Db, userId: string, roleId: string) {
     })
 }
 
-export async function getUserRole(userId: string) {
+export async function getUserRole(userId: string): Promise<Role> {
   const db = createDb()
   const userRoleRecords = await db.query.userRoles.findMany({
     where: eq(userRoles.userId, userId),
     with: { role: true },
   })
-  return userRoleRecords[0].role.name
+  // 防止角色未初始化时数组越界导致 500 错误
+  return (userRoleRecords[0]?.role?.name as Role) ?? ROLES.CIVILIAN
 }
 
 export async function checkPermission(permission: Permission) {

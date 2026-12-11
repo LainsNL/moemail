@@ -18,12 +18,17 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { EMAIL_CONFIG } from "@/config"
+import { useConfig } from "@/hooks/use-config"
 
 export function WebsiteConfigPanel() {
   const t = useTranslations("profile.website")
   const tCard = useTranslations("profile.card")
+  const { fetch: refreshGlobalConfig } = useConfig()
   const [defaultRole, setDefaultRole] = useState<string>("")
   const [emailDomains, setEmailDomains] = useState<string>("")
+  const [emperorDomains, setEmperorDomains] = useState<string>("")
+  const [dukeDomains, setDukeDomains] = useState<string>("")
+  const [knightDomains, setKnightDomains] = useState<string>("")
   const [adminContact, setAdminContact] = useState<string>("")
   const [maxEmails, setMaxEmails] = useState<string>(EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString())
   const [turnstileEnabled, setTurnstileEnabled] = useState(false)
@@ -46,6 +51,15 @@ export function WebsiteConfigPanel() {
         emailDomains: string,
         adminContact: string,
         maxEmails: string,
+        roleDomainsConfig?: {
+          defaultDomains: string,
+          roleDomains: {
+            emperor: string,
+            duke: string,
+            knight: string,
+            civilian: string,
+          }
+        },
         turnstile?: {
           enabled: boolean,
           siteKey: string,
@@ -53,7 +67,10 @@ export function WebsiteConfigPanel() {
         }
       }
       setDefaultRole(data.defaultRole)
-      setEmailDomains(data.emailDomains)
+      setEmailDomains(data.roleDomainsConfig?.defaultDomains ?? data.emailDomains)
+      setEmperorDomains(data.roleDomainsConfig?.roleDomains.emperor ?? "")
+      setDukeDomains(data.roleDomainsConfig?.roleDomains.duke ?? "")
+      setKnightDomains(data.roleDomainsConfig?.roleDomains.knight ?? "")
       setAdminContact(data.adminContact)
       setMaxEmails(data.maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString())
       setTurnstileEnabled(Boolean(data.turnstile?.enabled))
@@ -71,6 +88,11 @@ export function WebsiteConfigPanel() {
         body: JSON.stringify({ 
           defaultRole, 
           emailDomains,
+          roleDomains: {
+            emperor: emperorDomains,
+            duke: dukeDomains,
+            knight: knightDomains,
+          },
           adminContact,
           maxEmails: maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString(),
           turnstile: {
@@ -82,6 +104,8 @@ export function WebsiteConfigPanel() {
       })
 
       if (!res.ok) throw new Error(t("saveFailed"))
+
+      await refreshGlobalConfig()
 
       toast({
         title: t("saveSuccess"),
@@ -120,14 +144,43 @@ export function WebsiteConfigPanel() {
           </Select>
         </div>
 
-        <div className="flex items-center gap-4">
-          <span className="text-sm">{t("emailDomains")}:</span>
-          <div className="flex-1">
-            <Input 
+        <div className="space-y-3 rounded-lg border border-dashed border-primary/40 p-4">
+          <div className="space-y-1">
+            <Label className="text-sm font-medium">{t("defaultOpenDomains")}</Label>
+            <Input
               value={emailDomains}
               onChange={(e) => setEmailDomains(e.target.value)}
               placeholder={t("emailDomainsPlaceholder")}
             />
+            <p className="text-xs text-muted-foreground">{t("defaultOpenDomainsDescription")}</p>
+          </div>
+
+          <div className="grid gap-3 pt-1">
+            <div className="text-xs font-medium text-muted-foreground">{t("roleDomainsTitle")}</div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm w-16 shrink-0">{tCard("roles.KNIGHT")}:</span>
+              <Input
+                value={knightDomains}
+                onChange={(e) => setKnightDomains(e.target.value)}
+                placeholder={t("roleDomainsPlaceholder")}
+              />
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm w-16 shrink-0">{tCard("roles.DUKE")}:</span>
+              <Input
+                value={dukeDomains}
+                onChange={(e) => setDukeDomains(e.target.value)}
+                placeholder={t("roleDomainsPlaceholder")}
+              />
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm w-16 shrink-0">{tCard("roles.EMPEROR")}:</span>
+              <Input
+                value={emperorDomains}
+                onChange={(e) => setEmperorDomains(e.target.value)}
+                placeholder={t("roleDomainsPlaceholder")}
+              />
+            </div>
           </div>
         </div>
 

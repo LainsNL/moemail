@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { emails } from "@/lib/schema"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
 import { getUserId } from "@/lib/apiKey"
+import { buildMailboxSearchCondition } from "@/lib/search"
 
 export const runtime = "edge"
 
@@ -14,13 +15,15 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url)
   const cursor = searchParams.get('cursor')
+  const query = searchParams.get('q')?.trim() || ""
   
   const db = createDb()
 
   try {
     const baseConditions = and(
       eq(emails.userId, userId!),
-      gt(emails.expiresAt, new Date())
+      gt(emails.expiresAt, new Date()),
+      query ? buildMailboxSearchCondition(query) : undefined
     )
 
     const totalResult = await db.select({ count: sql<number>`count(*)` })

@@ -27,6 +27,7 @@
     "deleteDescription": "Are you sure you want to delete {email}? This will also delete all messages in this mailbox and cannot be undone.",
     "deleteSuccess": "Email deleted successfully",
     "deleteFailed": "Failed to delete email",
+    "searchPlaceholder": "Search mailbox address...",
     "error": "Error",
     "success": "Success"
   },
@@ -44,7 +45,8 @@
     "create": "Create",
     "creating": "Creating...",
     "success": "Email created successfully",
-    "failed": "Failed to create email"
+    "failed": "Failed to create email",
+    "noAvailableDomains": "No domains available for your role. Please contact the admin."
   },
   "messages": {
     "received": "Received",
@@ -56,7 +58,8 @@
     "subject": "Subject",
     "date": "Date",
     "loading": "Loading...",
-    "loadingMore": "Loading more..."
+    "loadingMore": "Loading more...",
+    "searchPlaceholder": "Search subject, sender, or content..."
   },
   "send": {
     "title": "Send Email",
@@ -67,6 +70,10 @@
     "subjectPlaceholder": "Email subject",
     "content": "Content",
     "contentPlaceholder": "Email content (supports HTML)",
+    "contentPlaceholderText": "Email content (newlines preserved automatically)",
+    "contentPlaceholderHtml": "Raw HTML content",
+    "formatText": "Plain Text (Auto Newline)",
+    "formatHtml": "HTML Source",
     "send": "Send",
     "sending": "Sending...",
     "success": "Email sent successfully",
@@ -84,7 +91,8 @@
     "to": "To",
     "time": "Time",
     "htmlFormat": "HTML Format",
-    "textFormat": "Plain Text Format"
+    "textFormat": "Plain Text Format",
+    "reply": "Reply"
   },
   "share": {
     "title": "Share Mailbox",
@@ -114,6 +122,17 @@
     "deleteFailed": "Failed to delete",
     "createSuccess": "Share link created successfully",
     "createFailed": "Failed to create share link",
+    "updateSuccess": "Share permissions updated",
+    "updateFailed": "Failed to update share permissions",
+    "permissionsTitle": "Access Permissions",
+    "presetReadOnly": "Read-only",
+    "presetFullAccess": "Full Access",
+    "permissionSend": "Allow sending & viewing sent",
+    "permissionDelete": "Allow deleting messages",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "shortSend": "Send",
+    "shortDelete": "Delete",
     "shareButton": "Share"
   },
   "shareMessage": {
@@ -157,6 +176,8 @@
     "sharedMessage": "Shared Message",
     "expiresAt": "Expires at",
     "permanent": "Permanent",
+    "readOnlyBadge": "Read-only",
+    "fullAccessBadge": "Full Access Enabled",
     "createOwnEmail": "Create your own temporary email",
     "brand": {
       "title": "MoeMail",

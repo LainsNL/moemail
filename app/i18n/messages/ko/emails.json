@@ -27,6 +27,7 @@
     "deleteDescription": "{email}을(를) 삭제하시겠습니까? 이 메일함의 모든 메시지도 함께 삭제되며 되돌릴 수 없습니다.",
     "deleteSuccess": "이메일이 성공적으로 삭제되었습니다",
     "deleteFailed": "이메일 삭제에 실패했습니다",
+    "searchPlaceholder": "이메일 주소 검색...",
     "error": "오류",
     "success": "성공"
   },
@@ -44,7 +45,8 @@
     "create": "생성",
     "creating": "생성 중...",
     "success": "이메일이 성공적으로 생성되었습니다",
-    "failed": "이메일 생성에 실패했습니다"
+    "failed": "이메일 생성에 실패했습니다",
+    "noAvailableDomains": "현재 역할에 사용 가능한 도메인이 없습니다. 관리자에게 문의하세요"
   },
   "messages": {
     "received": "받은 편지함",
@@ -56,7 +58,8 @@
     "subject": "제목",
     "date": "날짜",
     "loading": "로딩 중...",
-    "loadingMore": "더 불러오는 중..."
+    "loadingMore": "더 불러오는 중...",
+    "searchPlaceholder": "제목, 보낸 사람 또는 내용 검색..."
   },
   "send": {
     "title": "이메일 보내기",
@@ -67,6 +70,10 @@
     "subjectPlaceholder": "이메일 제목",
     "content": "내용",
     "contentPlaceholder": "이메일 내용 (HTML 지원)",
+    "contentPlaceholderText": "이메일 내용을 입력하세요 (줄바꿈 자동 적용)",
+    "contentPlaceholderHtml": "HTML 소스 입력",
+    "formatText": "일반 텍스트 (자동 줄바꿈)",
+    "formatHtml": "HTML 소스",
     "send": "보내기",
     "sending": "보내는 중...",
     "success": "이메일이 성공적으로 전송되었습니다",
@@ -84,7 +91,8 @@
     "to": "받는 사람",
     "time": "시간",
     "htmlFormat": "HTML 형식",
-    "textFormat": "일반 텍스트 형식"
+    "textFormat": "일반 텍스트 형식",
+    "reply": "답장"
   },
   "share": {
     "title": "메일함 공유",
@@ -114,6 +122,17 @@
     "deleteFailed": "삭제에 실패했습니다",
     "createSuccess": "공유 링크가 성공적으로 생성되었습니다",
     "createFailed": "공유 링크 생성에 실패했습니다",
+    "updateSuccess": "공유 권한이 업데이트되었습니다",
+    "updateFailed": "공유 권한 업데이트에 실패했습니다",
+    "permissionsTitle": "접근 권한",
+    "presetReadOnly": "읽기 전용",
+    "presetFullAccess": "전체 권한",
+    "permissionSend": "발신 및 보낸 메일함 보기 허용",
+    "permissionDelete": "메시지 삭제 허용",
+    "statusEnabled": "활성화",
+    "statusDisabled": "비활성화",
+    "shortSend": "발신",
+    "shortDelete": "삭제",
     "shareButton": "공유"
   },
   "shareMessage": {
@@ -157,6 +176,8 @@
     "sharedMessage": "공유된 메시지",
     "expiresAt": "만료 시간",
     "permanent": "영구",
+    "readOnlyBadge": "읽기 전용",
+    "fullAccessBadge": "전체 권한 활성화됨",
     "createOwnEmail": "나만의 임시 이메일 만들기",
     "brand": {
       "title": "MoeMail",

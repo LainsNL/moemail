@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useTranslations } from "next-intl"
-import {Mail, Calendar, RefreshCw, Trash2, Share2} from "lucide-react"
+import {Mail, Calendar, RefreshCw, Search, Trash2, Share2, X} from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useThrottle } from "@/hooks/use-throttle"
 import { EMAIL_CONFIG } from "@/config"
 import { useToast } from "@/components/ui/use-toast"
@@ -61,6 +62,10 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
   const messagesRef = useRef<Message[]>([]) // 添加 ref 来追踪最新的消息列表
   const [total, setTotal] = useState(0)
   const [messageToDelete, setMessageToDelete] = useState<Message | null>(null)
+  const [searchInput, setSearchInput] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const searchRef = useRef("")
+  const isFetchingRef = useRef(false)
   const { toast } = useToast()
 
   // 当 messages 改变时更新 ref
@@ -68,8 +73,26 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
     messagesRef.current = messages
   }, [messages])
 
-  const fetchMessages = async (cursor?: string) => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const normalized = searchInput.trim()
+      searchRef.current = normalized
+      setSearchQuery(normalized)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  // 切换邮箱时清空搜索关键字
+  useEffect(() => {
+    setSearchInput("")
+    setSearchQuery("")
+    searchRef.current = ""
+  }, [email.id])
+
+  const fetchMessages = async (cursor?: string, queryOverride?: string) => {
+    isFetchingRef.current = true
     try {
+      const activeQuery = queryOverride !== undefined ? queryOverride : searchRef.current
       const url = new URL(`/api/emails/${email.id}`, window.location.origin)
       if (messageType === 'sent') {
         url.searchParams.set('type', 'sent')
@@ -77,11 +100,21 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
       if (cursor) {
         url.searchParams.set('cursor', cursor)
       }
+      if (activeQuery) {
+        url.searchParams.set('q', activeQuery)
+      }
       const response = await fetch(url)
       const data = await response.json() as MessageResponse
       
       if (!cursor) {
         const newMessages = data.messages
+        if (activeQuery || queryOverride !== undefined) {
+          setMessages(newMessages)
+          setNextCursor(data.nextCursor)
+          setTotal(data.total)
+          return
+        }
+
         const oldMessages = messagesRef.current
 
         const lastDuplicateIndex = newMessages.findIndex(
@@ -105,6 +138,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
     } catch (error) {
       console.error("Failed to fetch messages:", error)
     } finally {
+      isFetchingRef.current = false
       setLoading(false)
       setRefreshing(false)
       setLoadingMore(false)
@@ -114,7 +148,8 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
   const startPolling = () => {
     stopPolling()
     pollTimeoutRef.current = setInterval(() => {
-      if (!refreshing && !loadingMore) {
+      // 仅页面可见且无进行中的请求时才轮询，避免后台标签页空耗读取次数
+      if (document.visibilityState === "visible" && !isFetchingRef.current) {
         fetchMessages()
       }
     }, EMAIL_CONFIG.POLL_INTERVAL)
@@ -129,7 +164,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await fetchMessages()
+    await fetchMessages(undefined, searchRef.current)
   }
 
   const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
@@ -141,7 +176,7 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
 
     if (remainingScroll <= threshold && nextCursor) {
       setLoadingMore(true)
-      fetchMessages(nextCursor)
+      fetchMessages(nextCursor, searchRef.current)
     }
   }, 200)
 
@@ -189,14 +224,14 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
     }
     setLoading(true)
     setNextCursor(null)
-    fetchMessages()
+    fetchMessages(undefined, searchQuery)
     startPolling() 
 
     return () => {
       stopPolling() 
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email.id])
+  }, [email.id, searchQuery])
 
   useEffect(() => {
     if (refreshTrigger && refreshTrigger > 0) {
@@ -222,6 +257,28 @@ export function MessageList({ email, messageType, onMessageSelect, selectedMessa
         <span className="text-xs text-gray-500">
           {total > 0 ? `${total} ${t("messageCount")}` : t("noMessages")}
         </span>
+      </div>
+
+      <div className="px-2 pt-2">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t("searchPlaceholder")}
+            className="h-8 pl-8 pr-7 text-xs"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 overflow-auto" onScroll={handleScroll}>

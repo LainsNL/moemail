@@ -128,6 +128,12 @@ export const emailShares = sqliteTable('email_share', {
     .notNull()
     .references(() => emails.id, { onDelete: "cascade" }),
   token: text('token').notNull().unique(),
+  // 是否启用该分享链接
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  // 是否允许通过分享链接发送邮件及查看已发送邮件
+  allowSend: integer('allow_send', { mode: 'boolean' }).notNull().default(false),
+  // 是否允许通过分享链接删除单封邮件
+  allowDelete: integer('allow_delete', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .$defaultFn(() => new Date()),

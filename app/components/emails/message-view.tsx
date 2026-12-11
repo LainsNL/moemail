@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useTranslations } from "next-intl"
-import { Loader2, Share2 } from "lucide-react"
+import { Loader2, Reply, Share2 } from "lucide-react"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
@@ -25,11 +25,13 @@ interface MessageViewProps {
   messageId: string
   messageType?: 'received' | 'sent'
   onClose: () => void
+  canReply?: boolean
+  onReply?: (payload: { to: string; subject: string; content: string }) => void
 }
 
 type ViewMode = "html" | "text"
 
-export function MessageView({ emailId, messageId, messageType = 'received' }: MessageViewProps) {
+export function MessageView({ emailId, messageId, messageType = 'received', canReply = false, onReply }: MessageViewProps) {
   const t = useTranslations("emails.messageView")
   const tList = useTranslations("emails.list")
   const [message, setMessage] = useState<Message | null>(null)
@@ -207,21 +209,45 @@ export function MessageView({ emailId, messageId, messageType = 'received' }: Me
 
   if (!message) return null
 
+  const replyTarget = messageType === 'sent' ? message.to_address : message.from_address
+  const handleReplyClick = () => {
+    if (!onReply || !replyTarget) return
+    const nextSubject = /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`
+    const quoted = message.content ? `\n\n--- ${replyTarget} ---\n${message.content}` : ""
+    onReply({
+      to: replyTarget,
+      subject: nextSubject,
+      content: quoted,
+    })
+  }
+
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 space-y-3 border-b border-primary/20">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-base font-bold flex-1">{message.subject}</h3>
-          <ShareMessageDialog 
-            emailId={emailId}
-            messageId={message.id} 
-            messageSubject={message.subject}
-            trigger={
-              <button className="p-1.5 hover:bg-primary/10 rounded-md transition-colors">
-                <Share2 className="h-4 w-4 text-gray-500" />
+          <div className="flex items-center gap-1 shrink-0">
+            {canReply && onReply && replyTarget && (
+              <button
+                type="button"
+                onClick={handleReplyClick}
+                className="p-1.5 hover:bg-primary/10 rounded-md transition-colors"
+                title={t("reply")}
+              >
+                <Reply className="h-4 w-4 text-gray-500" />
               </button>
-            }
-          />
+            )}
+            <ShareMessageDialog 
+              emailId={emailId}
+              messageId={message.id} 
+              messageSubject={message.subject}
+              trigger={
+                <button className="p-1.5 hover:bg-primary/10 rounded-md transition-colors">
+                  <Share2 className="h-4 w-4 text-gray-500" />
+                </button>
+              }
+            />
+          </div>
         </div>
         <div className="text-xs text-gray-500 space-y-1">
           {message.from_address && (

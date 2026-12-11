@@ -70,8 +70,13 @@ export async function POST(
     }
 
     // 解析请求体
-    const body = await request.json() as { expiresIn: number }
-    const { expiresIn } = body // expiresIn 单位为毫秒，0表示永久
+    const body = await request.json() as {
+      expiresIn?: number
+      enabled?: boolean
+      allowSend?: boolean
+      allowDelete?: boolean
+    }
+    const { expiresIn, enabled = true, allowSend = false, allowDelete = false } = body
 
     // 生成简短的分享token (16个字符)
     const token = nanoid(16)
@@ -86,6 +91,9 @@ export async function POST(
     const [share] = await db.insert(emailShares).values({
       emailId,
       token,
+      enabled: Boolean(enabled),
+      allowSend: Boolean(allowSend),
+      allowDelete: Boolean(allowDelete),
       expiresAt
     }).returning()
 

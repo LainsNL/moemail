@@ -98,7 +98,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         content: message.content,
         html: message.html,
         received_at: message.receivedAt.getTime(),
-        sent_at: message.receivedAt.getTime(),
+        sent_at: message.sentAt.getTime(),
         type: message.type as 'received' | 'sent'
       }
     })

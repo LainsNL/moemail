@@ -33,8 +33,10 @@ const useConfigStore = create<ConfigStore>((set) => ({
       set({
         config: {
           defaultRole: data.defaultRole || ROLES.CIVILIAN,
-          emailDomains: data.emailDomains,
-          emailDomainsArray: data.emailDomains.split(','),
+          emailDomains: data.emailDomains || "",
+          emailDomainsArray: data.emailDomains
+            ? data.emailDomains.split(',').map((d) => d.trim()).filter(Boolean)
+            : [],
           adminContact: data.adminContact || "",
           maxEmails: Number(data.maxEmails) || EMAIL_CONFIG.MAX_ACTIVE_EMAILS
         },

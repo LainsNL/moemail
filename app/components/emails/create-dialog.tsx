@@ -20,7 +20,7 @@ interface CreateDialogProps {
 }
 
 export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
-  const { config } = useConfig()
+  const { config, fetch: fetchConfig } = useConfig()
   const t = useTranslations("emails.create")
   const tList = useTranslations("emails.list")
   const tCommon = useTranslations("common.actions")
@@ -35,14 +35,15 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
   const generateRandomName = () => setEmailName(nanoid(8))
 
   const copyEmailAddress = () => {
-    copyToClipboard(`${emailName}@${currentDomain}`)
+    if (!currentDomain) return
+    copyToClipboard(`${emailName || "..."}@${currentDomain}`)
   }
 
   const createEmail = async () => {
-    if (!emailName.trim()) {
+    if (!currentDomain) {
       toast({
         title: tList("error"),
-        description: t("namePlaceholder"),
+        description: t("noAvailableDomains"),
         variant: "destructive"
       })
       return
@@ -54,7 +55,7 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: emailName,
+          name: emailName.trim(),
           domain: currentDomain,
           expiryTime: parseInt(expiryTime)
         })
@@ -89,10 +90,21 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
   }
 
   useEffect(() => {
-    if ((config?.emailDomainsArray?.length ?? 0) > 0) {
-      setCurrentDomain(config?.emailDomainsArray[0] ?? "")
+    if (open) {
+      fetchConfig()
     }
-  }, [config])
+  }, [open, fetchConfig])
+
+  useEffect(() => {
+    const domains = config?.emailDomainsArray ?? []
+    if (domains.length > 0 && !domains.includes(currentDomain)) {
+      setCurrentDomain(domains[0])
+    } else if (domains.length === 0) {
+      setCurrentDomain("")
+    }
+  }, [config, currentDomain])
+
+  const availableDomains = config?.emailDomainsArray ?? []
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -114,13 +126,13 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
               placeholder={t("namePlaceholder")}
               className="flex-1"
             />
-            {(config?.emailDomainsArray?.length ?? 0) > 1 && (
+            {availableDomains.length > 0 && (
               <Select value={currentDomain} onValueChange={setCurrentDomain}>
                 <SelectTrigger className="w-[180px]">
-                  <SelectValue />
+                  <SelectValue placeholder={t("domainPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {config?.emailDomainsArray?.map(d => (
+                  {availableDomains.map(d => (
                     <SelectItem key={d} value={d}>@{d}</SelectItem>
                   ))}
                 </SelectContent>
@@ -135,6 +147,10 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
               <RefreshCw className="w-4 h-4" />
             </Button>
           </div>
+
+          {availableDomains.length === 0 && (
+            <p className="text-xs text-destructive">{t("noAvailableDomains")}</p>
+          )}
 
           <div className="flex items-center gap-4">
             <Label className="shrink-0 text-muted-foreground">{t("expiryTime")}</Label>
@@ -178,7 +194,7 @@ export function CreateDialog({ onEmailCreated }: CreateDialogProps) {
           <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>
             {tCommon("cancel")}
           </Button>
-          <Button onClick={createEmail} disabled={loading}>
+          <Button onClick={createEmail} disabled={loading || availableDomains.length === 0}>
             {loading ? t("creating") : t("create")}
           </Button>
         </div>

@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectContent,
@@ -46,6 +48,8 @@ interface ShareLink {
   createdAt: number | string | Date
   expiresAt: number | string | Date | null
   enabled: boolean
+  allowSend: boolean
+  allowDelete: boolean
 }
 
 export function ShareDialog({ emailId }: ShareDialogProps) {
@@ -57,7 +61,10 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
   const [shares, setShares] = useState<ShareLink[]>([])
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [expiryTime, setExpiryTime] = useState(EXPIRY_OPTIONS[1].value.toString())
+  const [allowSend, setAllowSend] = useState(false)
+  const [allowDelete, setAllowDelete] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ShareLink | null>(null)
 
   const fetchShares = async () => {
@@ -86,7 +93,12 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
       const response = await fetch(`/api/emails/${emailId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expiresIn: Number(expiryTime) })
+        body: JSON.stringify({
+          expiresIn: Number(expiryTime),
+          enabled: true,
+          allowSend,
+          allowDelete,
+        })
       })
 
       if (!response.ok) throw new Error("Failed to create share")
@@ -106,6 +118,38 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
       })
     } finally {
       setCreating(false)
+    }
+  }
+
+  const updateSharePermissions = async (
+    shareId: string,
+    patch: Partial<Pick<ShareLink, "enabled" | "allowSend" | "allowDelete">>
+  ) => {
+    try {
+      setUpdatingId(shareId)
+      const response = await fetch(`/api/emails/${emailId}/share/${shareId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch)
+      })
+
+      if (!response.ok) throw new Error("Failed to update share")
+
+      const updated = await response.json() as ShareLink
+      setShares(prev => prev.map(item => (item.id === shareId ? updated : item)))
+
+      toast({
+        title: t("updateSuccess"),
+      })
+    } catch (error) {
+      console.error("Failed to update share:", error)
+      toast({
+        title: t("updateFailed"),
+        description: String(error),
+        variant: "destructive"
+      })
+    } finally {
+      setUpdatingId(null)
     }
   }
 
@@ -161,6 +205,8 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  const isFullPreset = allowSend && allowDelete
+
   return (
     <>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -170,7 +216,7 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
           </Button>
         </DialogTrigger>
         <DialogContent
-          className="sm:max-w-[600px]"
+          className="sm:max-w-[640px]"
           onInteractOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => {
             if (deleteTarget) {
@@ -187,24 +233,68 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
 
           <div className="space-y-4">
             {/* Create new share link */}
-            <div className="space-y-2">
-              <Label>{t("expiryTime")}</Label>
-              <div className="flex gap-2">
-                <Select value={expiryTime} onValueChange={setExpiryTime}>
-                  <SelectTrigger className="flex-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPIRY_OPTIONS.map(option => (
-                      <SelectItem key={option.value} value={option.value.toString()}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button onClick={createShare} disabled={creating} className="min-w-[100px]">
-                  {creating ? t("creating") : t("createLink")}
-                </Button>
+            <div className="space-y-3 rounded-lg border border-primary/20 p-3">
+              <div className="space-y-2">
+                <Label>{t("expiryTime")}</Label>
+                <div className="flex gap-2">
+                  <Select value={expiryTime} onValueChange={setExpiryTime}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {EXPIRY_OPTIONS.map(option => (
+                        <SelectItem key={option.value} value={option.value.toString()}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button onClick={createShare} disabled={creating} className="min-w-[100px]">
+                    {creating ? t("creating") : t("createLink")}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs text-muted-foreground">{t("permissionsTitle")}</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant={!allowSend && !allowDelete ? "default" : "outline"}
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => {
+                        setAllowSend(false)
+                        setAllowDelete(false)
+                      }}
+                    >
+                      {t("presetReadOnly")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={isFullPreset ? "default" : "outline"}
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => {
+                        setAllowSend(true)
+                        setAllowDelete(true)
+                      }}
+                    >
+                      {t("presetFullAccess")}
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <Checkbox checked={allowSend} onChange={setAllowSend} />
+                    <span>{t("permissionSend")}</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <Checkbox checked={allowDelete} onChange={setAllowDelete} />
+                    <span>{t("permissionDelete")}</span>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -224,40 +314,41 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
                 ) : (
                   <div className="space-y-2">
                     {shares.map(share => {
-                      // 将expiresAt转换为时间戳进行比较
                       const expiresAtTime = share.expiresAt
                         ? (typeof share.expiresAt === 'number'
                           ? share.expiresAt
                           : new Date(share.expiresAt).getTime())
                         : null
                       const isExpired = expiresAtTime !== null && expiresAtTime < Date.now()
+                      const isInactive = isExpired || !share.enabled
+                      const isUpdating = updatingId === share.id
                       return (
                         <div
                           key={share.id}
                           className={cn(
                             "p-3 border rounded-lg space-y-2 transition-all",
-                            isExpired
-                              ? "border-destructive/30 bg-destructive/5 opacity-75"
+                            isInactive
+                              ? "border-destructive/30 bg-destructive/5 opacity-80"
                               : "border-border"
                           )}
                         >
                           <div className="flex items-center gap-2">
                             <Link2 className={cn(
                               "h-4 w-4 flex-shrink-0",
-                              isExpired ? "text-destructive/60" : "text-primary/60"
+                              isInactive ? "text-destructive/60" : "text-primary/60"
                             )} />
                             <a
-                              href={isExpired ? undefined : getShareUrl(share.token)}
-                              target={isExpired ? undefined : "_blank"}
-                              rel={isExpired ? undefined : "noopener noreferrer"}
+                              href={isInactive ? undefined : getShareUrl(share.token)}
+                              target={isInactive ? undefined : "_blank"}
+                              rel={isInactive ? undefined : "noopener noreferrer"}
                               onClick={(e) => {
-                                if (isExpired) {
+                                if (isInactive) {
                                   e.preventDefault()
                                 }
                               }}
                               className={cn(
                                 "flex-1 text-xs p-1 rounded font-mono transition-colors break-all",
-                                isExpired
+                                isInactive
                                   ? "bg-destructive/10 text-destructive/70 cursor-not-allowed pointer-events-none"
                                   : "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:text-primary dark:hover:text-primary cursor-pointer"
                               )}
@@ -281,35 +372,59 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
                           </div>
-                          <div className="flex gap-y-4 gap-x-2 sm:gap-x-4 text-xs">
-                            <span className={cn(
-                              isExpired ? "text-destructive/70" : "text-gray-500"
-                            )}>
-                              {t("createdAt")}: {new Date(
-                                typeof share.createdAt === 'number'
-                                  ? share.createdAt
-                                  : share.createdAt
-                              ).toLocaleString()}
-                            </span>
-                            <span className={cn(
-                              isExpired ? "text-destructive/70" : "text-gray-500"
-                            )}>
-                              {t("expiresAt")}: {
-                                share.expiresAt
-                                  ? new Date(
-                                    typeof share.expiresAt === 'number'
-                                      ? share.expiresAt
-                                      : share.expiresAt
-                                  ).toLocaleString()
-                                  : t("permanent")
-                              }
-                            </span>
-                            {isExpired && (
-                              <span className="text-destructive font-medium flex items-center gap-1">
-                                <span className="w-2 h-2 bg-destructive rounded-full"></span>
-                                {t("expired")}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap gap-x-3 gap-y-1">
+                              <span className={cn(isInactive ? "text-destructive/70" : "text-gray-500")}>
+                                {t("createdAt")}: {new Date(share.createdAt).toLocaleString()}
                               </span>
-                            )}
+                              <span className={cn(isInactive ? "text-destructive/70" : "text-gray-500")}>
+                                {t("expiresAt")}: {
+                                  share.expiresAt
+                                    ? new Date(share.expiresAt).toLocaleString()
+                                    : t("permanent")
+                                }
+                              </span>
+                              {isExpired && (
+                                <span className="text-destructive font-medium flex items-center gap-1">
+                                  <span className="w-2 h-2 bg-destructive rounded-full"></span>
+                                  {t("expired")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                <Switch
+                                  checked={share.enabled}
+                                  disabled={isUpdating || isExpired}
+                                  onCheckedChange={(checked) =>
+                                    updateSharePermissions(share.id, { enabled: checked })
+                                  }
+                                />
+                                <span>{share.enabled ? t("statusEnabled") : t("statusDisabled")}</span>
+                              </label>
+                              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                <Checkbox
+                                  checked={share.allowSend}
+                                  disabled={isUpdating || isExpired}
+                                  onChange={(checked) =>
+                                    updateSharePermissions(share.id, { allowSend: checked })
+                                  }
+                                />
+                                <span>{t("shortSend")}</span>
+                              </label>
+                              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                <Checkbox
+                                  checked={share.allowDelete}
+                                  disabled={isUpdating || isExpired}
+                                  onChange={(checked) =>
+                                    updateSharePermissions(share.id, { allowDelete: checked })
+                                  }
+                                />
+                                <span>{t("shortDelete")}</span>
+                              </label>
+                            </div>
                           </div>
                         </div>
                       )
@@ -344,4 +459,3 @@ export function ShareDialog({ emailId }: ShareDialogProps) {
     </>
   )
 }
-

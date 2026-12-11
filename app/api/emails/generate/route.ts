@@ -9,6 +9,7 @@ import { getRequestContext } from "@cloudflare/next-on-pages"
 import { getUserId } from "@/lib/apiKey"
 import { getUserRole } from "@/lib/auth"
 import { ROLES } from "@/lib/permissions"
+import { getDomainConfig, resolveDomainsForRole } from "@/lib/domains"
 
 export const runtime = "edge"
 
@@ -53,17 +54,23 @@ export async function POST(request: Request) {
       )
     }
 
-    const domainString = await env.SITE_CONFIG.get("EMAIL_DOMAINS")
-    const domains = domainString ? domainString.split(',') : ["moemail.app"]
+    const domainConfig = await getDomainConfig(env.SITE_CONFIG)
+    const allowedDomains = resolveDomainsForRole(
+      userRole,
+      domainConfig.defaultDomains,
+      domainConfig.roleDomains
+    )
+    const normalizedDomain = domain?.trim().toLowerCase()
 
-    if (!domains || !domains.includes(domain)) {
+    if (!normalizedDomain || !allowedDomains.includes(normalizedDomain)) {
       return NextResponse.json(
-        { error: "无效的域名" },
-        { status: 400 }
+        { error: "无权使用该域名或域名无效" },
+        { status: 403 }
       )
     }
 
-    const address = `${name || nanoid(8)}@${domain}`
+    const prefix = name?.trim() || nanoid(8)
+    const address = `${prefix}@${normalizedDomain}`
     const existingEmail = await db.query.emails.findFirst({
       where: eq(sql`LOWER(${emails.address})`, address.toLowerCase())
     })

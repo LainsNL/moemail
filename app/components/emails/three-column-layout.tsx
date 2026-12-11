@@ -22,6 +22,12 @@ export function ThreeColumnLayout() {
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
   const [selectedMessageType, setSelectedMessageType] = useState<'received' | 'sent'>('received')
   const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const [replyOpen, setReplyOpen] = useState(false)
+  const [replyDraft, setReplyDraft] = useState<{ to: string; subject: string; content: string }>({
+    to: "",
+    subject: "",
+    content: "",
+  })
   const { copyToClipboard } = useCopy()
   const { canSend: canSendEmails } = useSendPermission()
 
@@ -49,6 +55,11 @@ export function ThreeColumnLayout() {
 
   const handleSendSuccess = () => {
     setRefreshTrigger(prev => prev + 1)
+  }
+
+  const handleReply = (draft: { to: string; subject: string; content: string }) => {
+    setReplyDraft(draft)
+    setReplyOpen(true)
   }
 
   return (
@@ -119,6 +130,8 @@ export function ThreeColumnLayout() {
                 messageId={selectedMessageId}
                 messageType={selectedMessageType}
                 onClose={() => setSelectedMessageId(null)}
+                canReply={canSendEmails}
+                onReply={handleReply}
               />
             </div>
           )}
@@ -199,12 +212,28 @@ export function ThreeColumnLayout() {
                   messageId={selectedMessageId}
                   messageType={selectedMessageType}
                   onClose={() => setSelectedMessageId(null)}
+                  canReply={canSendEmails}
+                  onReply={handleReply}
                 />
               </div>
             </div>
           )}
         </div>
       </div>
+
+      {selectedEmail && canSendEmails && (
+        <SendDialog
+          emailId={selectedEmail.id}
+          fromAddress={selectedEmail.address}
+          open={replyOpen}
+          onOpenChange={setReplyOpen}
+          initialTo={replyDraft.to}
+          initialSubject={replyDraft.subject}
+          initialContent={replyDraft.content}
+          hideTrigger
+          onSendSuccess={handleSendSuccess}
+        />
+      )}
     </div>
   )
-} 
+}

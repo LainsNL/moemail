@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Loader2 } from "lucide-react"
+import { Loader2, Reply } from "lucide-react"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { useTheme } from "next-themes"
@@ -15,11 +15,14 @@ interface MessageDetail {
   html?: string
   received_at?: number
   sent_at?: number
+  type?: 'received' | 'sent'
 }
 
 interface SharedMessageDetailProps {
   message: MessageDetail | null
   loading?: boolean
+  canReply?: boolean
+  onReply?: (payload: { to: string; subject: string; content: string }) => void
   t: {
     messageContent: string
     selectMessage: string
@@ -30,6 +33,7 @@ interface SharedMessageDetailProps {
     time: string
     htmlFormat: string
     textFormat: string
+    reply?: string
   }
 }
 
@@ -38,6 +42,8 @@ type ViewMode = "html" | "text"
 export function SharedMessageDetail({
   message,
   loading = false,
+  canReply = false,
+  onReply,
   t,
 }: SharedMessageDetailProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("html")
@@ -170,11 +176,33 @@ export function SharedMessageDetail({
     )
   }
 
+  const replyTarget = message.type === 'sent' ? message.to_address : message.from_address
+  const handleReplyClick = () => {
+    if (!onReply || !replyTarget) return
+    const nextSubject = /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`
+    const quoted = message.content ? `\n\n--- ${replyTarget} ---\n${message.content}` : ""
+    onReply({
+      to: replyTarget,
+      subject: nextSubject,
+      content: quoted,
+    })
+  }
+
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 space-y-3 border-b border-primary/20">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-base font-bold flex-1">{message.subject}</h3>
+          {canReply && onReply && replyTarget && (
+            <button
+              type="button"
+              onClick={handleReplyClick}
+              className="p-1.5 hover:bg-primary/10 rounded-md transition-colors shrink-0"
+              title={t.reply}
+            >
+              <Reply className="h-4 w-4 text-gray-500" />
+            </button>
+          )}
         </div>
         <div className="text-xs text-gray-500 space-y-1">
           {message.from_address && (

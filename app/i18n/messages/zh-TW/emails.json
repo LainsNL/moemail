@@ -27,6 +27,7 @@
     "deleteDescription": "確定要刪除郵箱 {email} 嗎？此操作將同時刪除該郵箱中的所有郵件，且不可恢復。",
     "deleteSuccess": "郵箱已刪除",
     "deleteFailed": "刪除郵箱失敗",
+    "searchPlaceholder": "搜尋郵箱地址...",
     "error": "錯誤",
     "success": "成功"
   },
@@ -44,7 +45,8 @@
     "create": "建立",
     "creating": "建立中...",
     "success": "郵箱建立成功",
-    "failed": "建立郵箱失敗"
+    "failed": "建立郵箱失敗",
+    "noAvailableDomains": "目前角色暫無可用網域，請聯絡管理員設定"
   },
   "messages": {
     "received": "收件匣",
@@ -56,7 +58,8 @@
     "subject": "主旨",
     "date": "日期",
     "loading": "載入中...",
-    "loadingMore": "載入更多..."
+    "loadingMore": "載入更多...",
+    "searchPlaceholder": "搜尋主旨、寄件者或內文..."
   },
   "send": {
     "title": "發送郵件",
@@ -67,6 +70,10 @@
     "subjectPlaceholder": "郵件主旨",
     "content": "內容",
     "contentPlaceholder": "郵件內容（支援 HTML）",
+    "contentPlaceholderText": "輸入郵件內容（直接換行即可）",
+    "contentPlaceholderHtml": "輸入 HTML 原始碼",
+    "formatText": "純文字（自動換行）",
+    "formatHtml": "HTML 原始碼",
     "send": "發送",
     "sending": "發送中...",
     "success": "郵件發送成功",
@@ -84,7 +91,8 @@
     "to": "收件者",
     "time": "時間",
     "htmlFormat": "HTML 格式",
-    "textFormat": "純文字格式"
+    "textFormat": "純文字格式",
+    "reply": "回覆"
   },
   "share": {
     "title": "分享郵箱",
@@ -114,6 +122,17 @@
     "deleteFailed": "刪除失敗",
     "createSuccess": "分享連結建立成功",
     "createFailed": "建立分享連結失敗",
+    "updateSuccess": "分享權限已更新",
+    "updateFailed": "更新分享權限失敗",
+    "permissionsTitle": "存取權限",
+    "presetReadOnly": "僅檢視",
+    "presetFullAccess": "全功能",
+    "permissionSend": "允許寄信與查看已發送",
+    "permissionDelete": "允許刪除單封郵件",
+    "statusEnabled": "已啟用",
+    "statusDisabled": "已停用",
+    "shortSend": "寄信",
+    "shortDelete": "刪信",
     "shareButton": "分享"
   },
   "shareMessage": {
@@ -157,6 +176,8 @@
     "sharedMessage": "分享郵件",
     "expiresAt": "郵箱過期時間",
     "permanent": "永久有效",
+    "readOnlyBadge": "僅檢視",
+    "fullAccessBadge": "已開啟操作權限",
     "createOwnEmail": "建立自己的臨時郵箱",
     "brand": {
       "title": "MoeMail",

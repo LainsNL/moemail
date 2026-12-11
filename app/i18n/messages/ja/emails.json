@@ -27,6 +27,7 @@
     "deleteDescription": "メールボックス {email} を削除しますか？この操作によってメールボックス内のすべてのメールが削除され、元に戻せません。",
     "deleteSuccess": "メールボックスを削除しました",
     "deleteFailed": "メールボックスの削除に失敗しました",
+    "searchPlaceholder": "メールアドレスを検索...",
     "error": "エラー",
     "success": "成功"
   },
@@ -44,7 +45,8 @@
     "create": "作成",
     "creating": "作成中...",
     "success": "メールボックスを作成しました",
-    "failed": "メールボックスの作成に失敗しました"
+    "failed": "メールボックスの作成に失敗しました",
+    "noAvailableDomains": "現在のロールで利用可能なドメインがありません。管理者に連絡してください"
   },
   "messages": {
     "received": "受信箱",
@@ -56,7 +58,8 @@
     "subject": "件名",
     "date": "日付",
     "loading": "読み込み中...",
-    "loadingMore": "さらに読み込み中..."
+    "loadingMore": "さらに読み込み中...",
+    "searchPlaceholder": "件名・差出人・本文を検索..."
   },
   "send": {
     "title": "メールを送信",
@@ -67,6 +70,10 @@
     "subjectPlaceholder": "メールの件名",
     "content": "内容",
     "contentPlaceholder": "メール内容（HTML 対応）",
+    "contentPlaceholderText": "メール本文を入力（改行は自動で反映されます）",
+    "contentPlaceholderHtml": "HTML ソースを入力",
+    "formatText": "テキスト（自動改行）",
+    "formatHtml": "HTML ソース",
     "send": "送信",
     "sending": "送信中...",
     "success": "メールを送信しました",
@@ -84,7 +91,8 @@
     "to": "宛先",
     "time": "時間",
     "htmlFormat": "HTML 表示",
-    "textFormat": "テキスト表示"
+    "textFormat": "テキスト表示",
+    "reply": "返信"
   },
   "share": {
     "title": "メールボックスを共有",
@@ -114,6 +122,17 @@
     "deleteFailed": "削除に失敗しました",
     "createSuccess": "共有リンクを作成しました",
     "createFailed": "共有リンクの作成に失敗しました",
+    "updateSuccess": "共有権限を更新しました",
+    "updateFailed": "共有権限の更新に失敗しました",
+    "permissionsTitle": "アクセス権限",
+    "presetReadOnly": "閲覧のみ",
+    "presetFullAccess": "フルアクセス",
+    "permissionSend": "送信と送信済みの閲覧を許可",
+    "permissionDelete": "メールの削除を許可",
+    "statusEnabled": "有効",
+    "statusDisabled": "無効",
+    "shortSend": "送信",
+    "shortDelete": "削除",
     "shareButton": "共有"
   },
   "shareMessage": {
@@ -157,6 +176,8 @@
     "sharedMessage": "共有メール",
     "expiresAt": "メールボックスの期限",
     "permanent": "永久",
+    "readOnlyBadge": "閲覧のみ",
+    "fullAccessBadge": "操作権限あり",
     "createOwnEmail": "自分の使い捨てメールを作成する",
     "brand": {
       "title": "MoeMail",

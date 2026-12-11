@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 import { getUserId } from "@/lib/apiKey"
 import { createDb } from "@/lib/db"
-import { emails, messages } from "@/lib/schema"
+import { emails } from "@/lib/schema"
 import { eq } from "drizzle-orm"
 import { getRequestContext } from "@cloudflare/next-on-pages"
-import { checkSendPermission } from "@/lib/send-permissions"
+import { sendEmailFromMailbox, type EmailBodyFormat } from "@/lib/email-send"
 
 export const runtime = "edge"
 
@@ -12,36 +12,7 @@ interface SendEmailRequest {
   to: string
   subject: string
   content: string
-}
-
-async function sendWithResend(
-  to: string,
-  subject: string,
-  content: string,
-  fromEmail: string,
-  config: { apiKey: string }
-) {
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [to],
-      subject: subject,
-      html: content,
-    }),
-  })
-
-  if (!response.ok) {
-    const errorData = await response.json() as { message?: string }
-    console.error('Resend API error:', errorData)
-    throw new Error(errorData.message || "Resend发送失败，请稍后重试")
-  }
-
-  return { success: true }
+  format?: EmailBodyFormat
 }
 
 export async function POST(
@@ -59,25 +30,6 @@ export async function POST(
 
     const { id } = await params
     const db = createDb()
-
-    const permissionResult = await checkSendPermission(userId)
-    if (!permissionResult.canSend) {
-      return NextResponse.json(
-        { error: permissionResult.error },
-        { status: 403 }
-      )
-    }
-    
-    const remainingEmails = permissionResult.remainingEmails
-
-    const { to, subject, content } = await request.json() as SendEmailRequest
-
-    if (!to || !subject || !content) {
-      return NextResponse.json(
-        { error: "收件人、主题和内容都是必填项" },
-        { status: 400 }
-      )
-    }
 
     const email = await db.query.emails.findFirst({
       where: eq(emails.id, id)
@@ -97,32 +49,28 @@ export async function POST(
       )
     }
 
+    const body = await request.json() as SendEmailRequest
     const env = getRequestContext().env
-    const apiKey = await env.SITE_CONFIG.get("RESEND_API_KEY")
+    const result = await sendEmailFromMailbox({
+      db,
+      env,
+      emailId: email.id,
+      fromAddress: email.address,
+      ownerUserId: userId,
+      payload: body,
+    })
 
-    if (!apiKey) {
+    if (!result.ok) {
       return NextResponse.json(
-        { error: "Resend 发件服务未配置，请联系管理员" },
-        { status: 500 }
+        { error: result.error },
+        { status: result.status }
       )
     }
 
-    await sendWithResend(to, subject, content, email.address, { apiKey })
-
-    await db.insert(messages).values({
-      emailId: email.id,
-      fromAddress: email.address,
-      toAddress: to,
-      subject,
-      content: '',
-      type: "sent",
-      html: content
-    })
-
-    return NextResponse.json({ 
+    return NextResponse.json({
       success: true,
       message: "邮件发送成功",
-      remainingEmails
+      remainingEmails: result.remainingEmails
     })
   } catch (error) {
     console.error('Failed to send email:', error)
@@ -131,4 +79,4 @@ export async function POST(
       { status: 500 }
     )
   }
-} 
+}

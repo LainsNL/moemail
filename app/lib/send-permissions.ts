@@ -52,7 +52,7 @@ export async function checkSendPermission(
         and(
           eq(emails.userId, userId),
           eq(messages.type, "sent"),
-          gte(messages.receivedAt, today)
+          gte(messages.sentAt, today)
         )
       )
 

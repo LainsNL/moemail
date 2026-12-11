@@ -1,17 +1,23 @@
 import { PERMISSIONS, Role, ROLES } from "@/lib/permissions"
 import { getRequestContext } from "@cloudflare/next-on-pages"
 import { EMAIL_CONFIG } from "@/config"
-import { checkPermission } from "@/lib/auth"
+import { checkPermission, getUserRole } from "@/lib/auth"
+import { getUserId } from "@/lib/apiKey"
+import { getDomainConfig, parseDomainList, resolveDomainsForRole } from "@/lib/domains"
 
 export const runtime = "edge"
 
 export async function GET() {
   const env = getRequestContext().env
-  const canManageConfig = await checkPermission(PERMISSIONS.MANAGE_CONFIG)
+  const [userId, canManageConfig] = await Promise.all([
+    getUserId(),
+    checkPermission(PERMISSIONS.MANAGE_CONFIG),
+  ])
+  const userRole = userId ? await getUserRole(userId) : null
 
   const [
     defaultRole,
-    emailDomains,
+    domainConfig,
     adminContact,
     maxEmails,
     turnstileEnabled,
@@ -19,7 +25,7 @@ export async function GET() {
     turnstileSecretKey
   ] = await Promise.all([
     env.SITE_CONFIG.get("DEFAULT_ROLE"),
-    env.SITE_CONFIG.get("EMAIL_DOMAINS"),
+    getDomainConfig(env.SITE_CONFIG),
     env.SITE_CONFIG.get("ADMIN_CONTACT"),
     env.SITE_CONFIG.get("MAX_EMAILS"),
     env.SITE_CONFIG.get("TURNSTILE_ENABLED"),
@@ -27,11 +33,26 @@ export async function GET() {
     env.SITE_CONFIG.get("TURNSTILE_SECRET_KEY")
   ])
 
+  const visibleDomains = resolveDomainsForRole(
+    userRole,
+    domainConfig.defaultDomains,
+    domainConfig.roleDomains
+  )
+
   return Response.json({
     defaultRole: defaultRole || ROLES.CIVILIAN,
-    emailDomains: emailDomains || "moemail.app",
+    emailDomains: visibleDomains.join(","),
     adminContact: adminContact || "",
     maxEmails: maxEmails || EMAIL_CONFIG.MAX_ACTIVE_EMAILS.toString(),
+    roleDomainsConfig: canManageConfig ? {
+      defaultDomains: domainConfig.defaultDomains.join(","),
+      roleDomains: {
+        emperor: domainConfig.roleDomains.emperor.join(","),
+        duke: domainConfig.roleDomains.duke.join(","),
+        knight: domainConfig.roleDomains.knight.join(","),
+        civilian: domainConfig.roleDomains.civilian.join(","),
+      },
+    } : undefined,
     turnstile: canManageConfig ? {
       enabled: turnstileEnabled === "true",
       siteKey: turnstileSiteKey || "",
@@ -52,12 +73,19 @@ export async function POST(request: Request) {
   const {
     defaultRole,
     emailDomains,
+    roleDomains,
     adminContact,
     maxEmails,
     turnstile
   } = await request.json() as { 
     defaultRole: Exclude<Role, typeof ROLES.EMPEROR>,
     emailDomains: string,
+    roleDomains?: {
+      emperor?: string,
+      duke?: string,
+      knight?: string,
+      civilian?: string,
+    },
     adminContact: string,
     maxEmails: string,
     turnstile?: {
@@ -82,15 +110,32 @@ export async function POST(request: Request) {
   }
 
   const env = getRequestContext().env
-  await Promise.all([
+  const normalizedDefaultDomains = parseDomainList(emailDomains).join(",")
+  const kvWrites: Promise<void>[] = [
     env.SITE_CONFIG.put("DEFAULT_ROLE", defaultRole),
-    env.SITE_CONFIG.put("EMAIL_DOMAINS", emailDomains),
+    env.SITE_CONFIG.put("EMAIL_DOMAINS", normalizedDefaultDomains),
     env.SITE_CONFIG.put("ADMIN_CONTACT", adminContact),
     env.SITE_CONFIG.put("MAX_EMAILS", maxEmails),
     env.SITE_CONFIG.put("TURNSTILE_ENABLED", turnstileConfig.enabled.toString()),
     env.SITE_CONFIG.put("TURNSTILE_SITE_KEY", turnstileConfig.siteKey),
     env.SITE_CONFIG.put("TURNSTILE_SECRET_KEY", turnstileConfig.secretKey)
-  ])
+  ]
+
+  if (roleDomains !== undefined) {
+    kvWrites.push(
+      env.SITE_CONFIG.put(
+        "ROLE_EMAIL_DOMAINS",
+        JSON.stringify({
+          emperor: parseDomainList(roleDomains.emperor),
+          duke: parseDomainList(roleDomains.duke),
+          knight: parseDomainList(roleDomains.knight),
+          civilian: parseDomainList(roleDomains.civilian),
+        })
+      )
+    )
+  }
+
+  await Promise.all(kvWrites)
 
   return Response.json({ success: true })
 } 

@@ -1,13 +1,14 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSession } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import { CreateDialog } from "./create-dialog"
 import { ShareDialog } from "./share-dialog"
-import { Mail, RefreshCw, Trash2 } from "lucide-react"
+import { Mail, RefreshCw, Search, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useThrottle } from "@/hooks/use-throttle"
 import { EMAIL_CONFIG } from "@/config"
 import { useToast } from "@/components/ui/use-toast"
@@ -56,20 +57,48 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [total, setTotal] = useState(0)
   const [emailToDelete, setEmailToDelete] = useState<Email | null>(null)
+  const [searchInput, setSearchInput] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const emailsRef = useRef<Email[]>([])
+  const searchRef = useRef("")
   const { toast } = useToast()
 
-  const fetchEmails = async (cursor?: string) => {
+  useEffect(() => {
+    emailsRef.current = emails
+  }, [emails])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const normalized = searchInput.trim()
+      searchRef.current = normalized
+      setSearchQuery(normalized)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  const fetchEmails = async (cursor?: string, queryOverride?: string) => {
     try {
+      const activeQuery = queryOverride !== undefined ? queryOverride : searchRef.current
       const url = new URL("/api/emails", window.location.origin)
       if (cursor) {
         url.searchParams.set('cursor', cursor)
+      }
+      if (activeQuery) {
+        url.searchParams.set('q', activeQuery)
       }
       const response = await fetch(url)
       const data = await response.json() as EmailResponse
       
       if (!cursor) {
         const newEmails = data.emails
-        const oldEmails = emails
+        if (activeQuery || queryOverride !== undefined) {
+          setEmails(newEmails)
+          setNextCursor(data.nextCursor)
+          setTotal(data.total)
+          return
+        }
+
+        const oldEmails = emailsRef.current
 
         const lastDuplicateIndex = newEmails.findIndex(
           newEmail => oldEmails.some(oldEmail => oldEmail.id === newEmail.id)
@@ -100,7 +129,7 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await fetchEmails()
+    await fetchEmails(undefined, searchRef.current)
   }
 
   const handleScroll = useThrottle((e: React.UIEvent<HTMLDivElement>) => {
@@ -112,13 +141,17 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
 
     if (remainingScroll <= threshold && nextCursor) {
       setLoadingMore(true)
-      fetchEmails(nextCursor)
+      fetchEmails(nextCursor, searchRef.current)
     }
   }, 200)
 
   useEffect(() => {
-    if (session) fetchEmails()
-  }, [session])
+    if (session) {
+      setLoading(true)
+      fetchEmails(undefined, searchQuery)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, searchQuery])
 
   const handleDelete = async (email: Email) => {
     try {
@@ -183,6 +216,28 @@ export function EmailList({ onEmailSelect, selectedEmailId }: EmailListProps) {
             </span>
           </div>
           <CreateDialog onEmailCreated={handleRefresh} />
+        </div>
+
+        <div className="px-2 pt-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={t("searchPlaceholder")}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
         
         <div className="flex-1 overflow-auto p-2" onScroll={handleScroll}>

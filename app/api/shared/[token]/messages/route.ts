@@ -1,80 +1,67 @@
-import { createDb } from "@/lib/db"
-import { emailShares, messages } from "@/lib/schema"
+import { messages } from "@/lib/schema"
 import { eq, and, lt, or, sql, ne, isNull } from "drizzle-orm"
 import { NextResponse } from "next/server"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
+import { validateEmailShareToken } from "@/lib/shared-data"
+import { buildMessageSearchCondition } from "@/lib/search"
 
 export const runtime = "edge"
 
 const PAGE_SIZE = 20
 
-// 通过分享token获取邮箱的消息列表
+// 通过分享token获取邮箱的消息列表（支持已发送与关键词搜索）
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params
-  const db = createDb()
   const { searchParams } = new URL(request.url)
   const cursor = searchParams.get('cursor')
+  const messageType = searchParams.get('type')
+  const query = searchParams.get('q')?.trim() || ""
 
   try {
-    // 验证分享token
-    const share = await db.query.emailShares.findFirst({
-      where: eq(emailShares.token, token),
-      with: {
-        email: true
-      }
-    })
-
-    if (!share) {
+    const validation = await validateEmailShareToken(token)
+    if (!validation.ok) {
       return NextResponse.json(
-        { error: "Share link not found or expired" },
-        { status: 404 }
+        { error: validation.error },
+        { status: validation.status }
       )
     }
 
-    // 检查分享是否过期
-    if (share.expiresAt && share.expiresAt < new Date()) {
+    const { db, share, email } = validation
+    if (messageType === 'sent' && !share.allowSend) {
       return NextResponse.json(
-        { error: "Share link has expired" },
-        { status: 410 }
+        { error: "该分享链接未开启发件箱查看权限" },
+        { status: 403 }
       )
     }
 
-    // 检查邮箱是否过期
-    if (share.email.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: "Email has expired" },
-        { status: 410 }
-      )
-    }
-
-    const emailId = share.email.id
-
-    // 只显示接收的邮件，不显示发送的邮件
     const baseConditions = and(
-      eq(messages.emailId, emailId),
-      or(
-        ne(messages.type, "sent"),
-        isNull(messages.type)
-      )
+      eq(messages.emailId, email.id),
+      messageType === 'sent'
+        ? eq(messages.type, "sent")
+        : or(
+            ne(messages.type, "sent"),
+            isNull(messages.type)
+          ),
+      query ? buildMessageSearchCondition(query) : undefined
     )
 
-    // 获取消息总数（只统计接收的邮件）
     const totalResult = await db.select({ count: sql<number>`count(*)` })
       .from(messages)
       .where(baseConditions)
     const totalCount = Number(totalResult[0].count)
 
     const conditions = [baseConditions]
+    const orderByTime = messageType === 'sent' ? messages.sentAt : messages.receivedAt
 
     if (cursor) {
       const { timestamp, id } = decodeCursor(cursor)
       const cursorCondition = or(
-        lt(messages.receivedAt, new Date(timestamp)),
+        lt(orderByTime, new Date(timestamp)),
         and(
-          eq(messages.receivedAt, new Date(timestamp)),
+          eq(orderByTime, new Date(timestamp)),
           lt(messages.id, id)
         )
       )
@@ -86,7 +73,7 @@ export async function GET(
     const results = await db.query.messages.findMany({
       where: and(...conditions),
       orderBy: (messages, { desc }) => [
-        desc(messages.receivedAt),
+        desc(orderByTime),
         desc(messages.id)
       ],
       limit: PAGE_SIZE + 1
@@ -95,7 +82,9 @@ export async function GET(
     const hasMore = results.length > PAGE_SIZE
     const nextCursor = hasMore
       ? encodeCursor(
-          results[PAGE_SIZE - 1].receivedAt.getTime(),
+          messageType === 'sent'
+            ? results[PAGE_SIZE - 1].sentAt.getTime()
+            : results[PAGE_SIZE - 1].receivedAt.getTime(),
           results[PAGE_SIZE - 1].id
         )
       : null
@@ -107,8 +96,8 @@ export async function GET(
         from_address: msg.fromAddress,
         to_address: msg.toAddress,
         subject: msg.subject,
-        received_at: msg.receivedAt,
-        sent_at: msg.sentAt
+        received_at: msg.receivedAt.getTime(),
+        sent_at: msg.sentAt.getTime()
       })),
       nextCursor,
       total: totalCount
@@ -121,4 +110,3 @@ export async function GET(
     )
   }
 }
-

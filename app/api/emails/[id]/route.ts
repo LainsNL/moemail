@@ -5,6 +5,7 @@ import { eq, and, lt, or, sql, ne, isNull } from "drizzle-orm"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
 import { getUserId } from "@/lib/apiKey"
 import { checkBasicSendPermission } from "@/lib/send-permissions"
+import { buildMessageSearchCondition } from "@/lib/search"
 
 export const runtime = "edge"
 
@@ -55,6 +56,7 @@ export async function GET(
   const { searchParams } = new URL(request.url)
   const cursorStr = searchParams.get('cursor')
   const messageType = searchParams.get('type')
+  const query = searchParams.get('q')?.trim() || ""
 
   try {
     const db = createDb()
@@ -92,7 +94,8 @@ export async function GET(
         : or(
             ne(messages.type, "sent"),
             isNull(messages.type)
-          )
+          ),
+      query ? buildMessageSearchCondition(query) : undefined
     )
 
     const totalResult = await db.select({ count: sql<number>`count(*)` })
