@@ -85,6 +85,6 @@ export const api = {
   deleteMessage: (emailId: string, messageId: string) =>
     request("DELETE", `/api/emails/${emailId}/${messageId}`),
 
-  sendEmail: (emailId: string, body: { to: string; subject: string; content: string; format?: "text" | "html" }) =>
+  sendEmail: (emailId: string, body: { to: string; subject: string; content: string; format?: "text" | "markdown" | "html" }) =>
     request("POST", `/api/emails/${emailId}/send`, body),
 };

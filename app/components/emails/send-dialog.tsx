@@ -9,7 +9,18 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Eye, Paperclip, Pencil, Send, X } from "lucide-react"
+import {
+  Bold,
+  Code,
+  Heading2,
+  Italic,
+  Link2,
+  List,
+  Paperclip,
+  Quote,
+  Send,
+  X,
+} from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { useConfig } from "@/hooks/use-config"
 import { formatOutgoingEmail, type EmailBodyFormat } from "@/lib/email-format"
@@ -64,15 +75,15 @@ export function SendDialog({
   const [to, setTo] = useState(initialTo)
   const [subject, setSubject] = useState(initialSubject)
   const [content, setContent] = useState(initialContent)
-  const [format, setFormat] = useState<EmailBodyFormat>("text")
-  const [previewMode, setPreviewMode] = useState(false)
+  const [format, setFormat] = useState<EmailBodyFormat>("markdown")
   const [files, setFiles] = useState<File[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const { toast } = useToast()
   const { resolvedTheme } = useTheme()
   const { config } = useConfig(!attachmentPolicyProp)
 
-  // 生成与实际发送完全一致的 HTML 预览文档，避免与实际渲染效果出现偏差
+  // 生成与实际发送完全一致的 HTML 预览文档
   const previewSrcDoc = useMemo(() => {
     const { html } = formatOutgoingEmail(content, format)
     const isDark = resolvedTheme === "dark"
@@ -131,10 +142,31 @@ export function SendDialog({
       setTo(initialTo)
       setSubject(initialSubject)
       setContent(initialContent)
-      setPreviewMode(false)
       setFiles([])
     }
   }, [open, initialTo, initialSubject, initialContent])
+
+  // 在光标或选区位置插入 Markdown 格式语法
+  const applyMarkdownSyntax = (prefix: string, suffix = "", placeholder = "") => {
+    const el = textareaRef.current
+    if (!el) {
+      setContent((prev) => `${prev}${prefix}${placeholder}${suffix}`)
+      return
+    }
+
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const selected = content.slice(start, end) || placeholder
+    const nextValue = content.slice(0, start) + prefix + selected + suffix + content.slice(end)
+    setContent(nextValue)
+
+    requestAnimationFrame(() => {
+      el.focus()
+      const cursorStart = start + prefix.length
+      const cursorEnd = cursorStart + selected.length
+      el.setSelectionRange(cursorStart, cursorEnd)
+    })
+  }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files || [])
@@ -238,6 +270,13 @@ export function SendDialog({
     }
   }
 
+  const contentPlaceholder =
+    format === "html"
+      ? t("contentPlaceholderHtml")
+      : format === "markdown"
+        ? t("contentPlaceholderMarkdown")
+        : t("contentPlaceholderText")
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {!hideTrigger && (
@@ -262,31 +301,41 @@ export function SendDialog({
           </Tooltip>
         </TooltipProvider>
       )}
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="sm:max-w-[920px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-4">
+        <div className="space-y-4 py-2">
           <div className="text-sm text-muted-foreground">
             {t("from")}: {fromAddress}
           </div>
-          <Input
-            value={to}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTo(e.target.value)}
-            placeholder={t("toPlaceholder")}
-          />
-          <Input
-            value={subject}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
-            placeholder={t("subjectPlaceholder")}
-          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <Input
+              value={to}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTo(e.target.value)}
+              placeholder={t("toPlaceholder")}
+            />
+            <Input
+              value={subject}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
+              placeholder={t("subjectPlaceholder")}
+            />
+          </div>
+
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <RadioGroup
                 value={format}
                 onValueChange={(value) => setFormat(value as EmailBodyFormat)}
-                className="flex items-center gap-4"
+                className="flex flex-wrap items-center gap-4"
               >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="markdown" id={`send-format-md-${emailId}`} />
+                  <Label htmlFor={`send-format-md-${emailId}`} className="text-xs cursor-pointer">
+                    {t("formatMarkdown")}
+                  </Label>
+                </div>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="text" id={`send-format-text-${emailId}`} />
                   <Label htmlFor={`send-format-text-${emailId}`} className="text-xs cursor-pointer">
@@ -301,63 +350,118 @@ export function SendDialog({
                 </div>
               </RadioGroup>
 
-              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode(false)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${
-                    !previewMode
-                      ? "bg-background text-foreground shadow-sm font-medium"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Pencil className="h-3 w-3" />
-                  {t("editMode")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode(true)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${
-                    previewMode
-                      ? "bg-background text-foreground shadow-sm font-medium"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Eye className="h-3 w-3" />
-                  {t("previewMode")}
-                </button>
-              </div>
+              {format === "markdown" && (
+                <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-muted/30 p-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarBold")}
+                    onClick={() => applyMarkdownSyntax("**", "**", "bold")}
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarItalic")}
+                    onClick={() => applyMarkdownSyntax("*", "*", "italic")}
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarHeading")}
+                    onClick={() => applyMarkdownSyntax("## ", "", "Title")}
+                  >
+                    <Heading2 className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarList")}
+                    onClick={() => applyMarkdownSyntax("- ", "", "item")}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarQuote")}
+                    onClick={() => applyMarkdownSyntax("> ", "", "quote")}
+                  >
+                    <Quote className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarCode")}
+                    onClick={() => applyMarkdownSyntax("`", "`", "code")}
+                  >
+                    <Code className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title={t("toolbarLink")}
+                    onClick={() => applyMarkdownSyntax("[", "](https://)", "text")}
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
             </div>
 
-            {previewMode ? (
-              <div className="rounded-md border border-border overflow-hidden bg-background">
-                <div className="px-3 py-2 border-b border-border bg-muted/30 text-xs space-y-1">
-                  <div className="font-medium truncate">{subject.trim() || t("noSubject")}</div>
-                  <div className="text-muted-foreground truncate">
-                    {t("from")}: {fromAddress} → {t("to")}: {to.trim() || "-"}
-                  </div>
+            {/* 左栏编辑输入框 + 右栏实时渲染预览 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="flex flex-col rounded-md border border-border overflow-hidden bg-background">
+                <div className="px-3 py-1.5 border-b border-border bg-muted/30 text-xs font-medium text-muted-foreground">
+                  {t("editMode")}
+                </div>
+                <Textarea
+                  ref={textareaRef}
+                  value={content}
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setContent(e.target.value)}
+                  placeholder={contentPlaceholder}
+                  className="h-[260px] resize-none border-0 rounded-none focus-visible:ring-0 font-mono text-sm"
+                />
+              </div>
+
+              <div className="flex flex-col rounded-md border border-border overflow-hidden bg-background">
+                <div className="px-3 py-1.5 border-b border-border bg-muted/30 text-xs flex items-center justify-between gap-2">
+                  <span className="font-medium text-muted-foreground shrink-0">{t("previewMode")}</span>
+                  <span className="text-muted-foreground truncate">
+                    {subject.trim() || t("noSubject")}
+                  </span>
                 </div>
                 {content.trim() ? (
                   <iframe
                     srcDoc={previewSrcDoc}
                     sandbox=""
                     title="Email Preview"
-                    className="w-full h-[168px] border-0 bg-transparent"
+                    className="w-full h-[260px] border-0 bg-transparent"
                   />
                 ) : (
-                  <div className="h-[168px] flex items-center justify-center text-xs text-muted-foreground">
+                  <div className="h-[260px] flex items-center justify-center text-xs text-muted-foreground px-4 text-center">
                     {t("previewEmpty")}
                   </div>
                 )}
               </div>
-            ) : (
-              <Textarea
-                value={content}
-                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setContent(e.target.value)}
-                placeholder={format === "html" ? t("contentPlaceholderHtml") : t("contentPlaceholderText")}
-                rows={6}
-              />
-            )}
+            </div>
           </div>
 
           <div className="space-y-2">

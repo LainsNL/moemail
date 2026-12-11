@@ -34,6 +34,11 @@ export interface SendEmailPayload {
 
 const EMAIL_ADDRESS_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function normalizeBodyFormat(raw?: string): EmailBodyFormat {
+  if (raw === "html" || raw === "markdown") return raw
+  return "text"
+}
+
 /**
  * 解析发件请求体，同时兼容 JSON 与 multipart/form-data（带文件上传）
  */
@@ -47,8 +52,7 @@ export async function parseSendEmailRequest(
     const to = String(formData.get("to") ?? "")
     const subject = String(formData.get("subject") ?? "")
     const content = String(formData.get("content") ?? "")
-    const formatRaw = String(formData.get("format") ?? "text")
-    const format: EmailBodyFormat = formatRaw === "html" ? "html" : "text"
+    const format = normalizeBodyFormat(String(formData.get("format") ?? "text"))
 
     const fileEntries = formData
       .getAll("files")
@@ -211,7 +215,7 @@ export async function sendEmailFromMailbox(params: {
   const to = payload.to?.trim() || ""
   const subject = payload.subject?.trim() || ""
   const content = payload.content || ""
-  const format: EmailBodyFormat = payload.format === "html" ? "html" : "text"
+  const format = normalizeBodyFormat(payload.format)
 
   if (!to || !subject || !content.trim()) {
     return {
