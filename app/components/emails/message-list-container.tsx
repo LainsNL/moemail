@@ -50,6 +50,7 @@ export function MessageListContainer({ email, onMessageSelect, selectedMessageId
               messageType="received"
               onMessageSelect={onMessageSelect}
               selectedMessageId={selectedMessageId}
+              refreshTrigger={refreshTrigger}
             />
           </TabsContent>
           

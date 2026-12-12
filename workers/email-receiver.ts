@@ -12,6 +12,44 @@ import {
   type AttachmentToArchive,
 } from '../app/lib/attachments'
 
+interface ParsedAddressLike {
+  address?: string
+  group?: ParsedAddressLike[]
+}
+
+function extractAddress(entry?: ParsedAddressLike | null): string {
+  if (!entry) return ""
+  if (entry.address?.trim()) return entry.address.trim()
+  if (Array.isArray(entry.group)) {
+    const nested = entry.group.find((item) => item.address?.trim())
+    if (nested?.address) return nested.address.trim()
+  }
+  return ""
+}
+
+/**
+ * 解析入站邮件的真实发件/回复地址：
+ * 优先取 MIME Reply-To，其次取 MIME From，最后才回退到 SMTP 信封 MAIL FROM，
+ * 避免 Resend/SES 等代发服务的 bounces+ 退信地址误存为回复目标。
+ */
+export function resolveInboundSenderAddress(
+  parsedMessage: {
+    replyTo?: ParsedAddressLike[]
+    from?: ParsedAddressLike | null
+  },
+  envelopeFrom: string
+): string {
+  const replyToAddr = Array.isArray(parsedMessage.replyTo)
+    ? parsedMessage.replyTo.map(extractAddress).find(Boolean)
+    : ""
+  if (replyToAddr) return replyToAddr
+
+  const headerFromAddr = extractAddress(parsedMessage.from)
+  if (headerFromAddr) return headerFromAddr
+
+  return envelopeFrom
+}
+
 const handleEmail = async (message: ForwardableEmailMessage, env: Env) => {
   const db = drizzle(env.DB, { schema: { messages, emails, webhooks, attachments, attachmentChunks } })
 
@@ -31,7 +69,8 @@ const handleEmail = async (message: ForwardableEmailMessage, env: Env) => {
 
     const savedMessage = await db.insert(messages).values({
       emailId: targetEmail.id,
-      fromAddress: message.from,
+      fromAddress: resolveInboundSenderAddress(parsedMessage, message.from),
+      toAddress: targetEmail.address,
       subject: parsedMessage.subject || '(无主题)',
       content: parsedMessage.text || '',
       html: parsedMessage.html || '',
